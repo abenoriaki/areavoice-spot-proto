@@ -1,0 +1,27 @@
+[project]
+name = "areavoice-interview-v2-backend"
+version = "2.0.0"
+description = "Area Voice v2 Respondent AI Interview Engine (Resilient Multi-LLM, Save-First State Machine, Isolated Reward Vault)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "pydantic>=2.8.0",
+    "pydantic-settings>=2.4.0",
+    "httpx>=0.27.0",
+    "psycopg[binary]>=3.2.0",
+    "python-dotenv>=1.0.1",
+    "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
