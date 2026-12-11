@@ -109,393 +109,324 @@ def resolve_zone_map_center(profile: Optional[RespondentProfileInput], brief: Ar
 
 
 def build_spot_themes(profile: Optional[RespondentProfileInput]) -> List[SpotThemeSpec]:
-    """元バージョン（v6）の全質問項目を網羅しつつ、属性に応じた優先順・切り口でテーマ配列を構築する."""
     stages = set(profile.child_school_stages or []) if profile else set()
     has_preschool = "PRESCHOOL" in stages
     has_elem = "ELEMENTARY" in stages
     has_jh = "JUNIOR_HIGH" in stages
     has_hs = "HIGH_SCHOOL_PLUS" in stages
-    hs_local_past = bool(profile and profile.attended_local_school_in_past)
     has_kids_any = has_children(profile)
-    include_edu = has_preschool or has_elem or has_jh or (has_hs and hs_local_past)
     working = is_working_respondent(profile)
     senior = is_senior_respondent(profile)
+    gender_female = profile and profile.gender == "FEMALE"
+    age = profile.age_band if profile else "UNKNOWN"
+    has_pets = profile.has_pets if profile and hasattr(profile, "has_pets") else False
 
-    elem_names = [s for s in (profile.elementary_schools if profile else []) if s]
-    jh_names = [s for s in (profile.junior_high_schools if profile else []) if s]
-    past_names = [s for s in (profile.past_local_schools if profile else []) if s]
-    school_label_joined = "・".join(dict.fromkeys([*elem_names, *jh_names, *past_names])) or "お子さまの通学校"
+    is_childcare_or_grad_woman = gender_female and (has_kids_any or age in ("40S", "50S", "60S", "70_PLUS"))
 
-    # 1. お買い物（全世帯共通・あえて「好きな/よく行く」と限定しない中立発問）
-    t_shopping = SpotThemeSpec(
-        topic_code="SHOPPING_ERRANDS",
-        short_label="🛒 お買い物",
-        title="ご近所のお店・スーパー・ドラッグストア",
-        mode="MAP_SPOTS",
-        prompt_ja="ご近所にあるお店やスーパー、ドラッグストアなどがあれば教えてください（※複数回答OK！「よく行く店」だけでなく「あまり行かない店・ちょっと微妙な店」もぜひ挙げてください）",
-        sub_hint_ja="音声または文字で「マルエツとオーケーと〇〇商店」のようにまとめて入力できます。地域辞書にないお店は地図タップで場所を指定できます。",
-        input_placeholder="例：マルエツとオーケーと近所の〇〇薬局（複数まとめてOK）",
-        recommended_points=3,
-        requires_map_pin=True,
-    )
+    themes: List[SpotThemeSpec] = []
 
-    # 2. 通学校・園（子育て世帯・高校以上の地元校経験世帯）
-    edu_presets: List[SpotPresetItemSpec] = []
-    if has_elem or has_jh or (has_hs and hs_local_past):
-        prefix = f"【{school_label_joined}】"
-        edu_presets = [
-            SpotPresetItemSpec(
-                preset_id="EDU_ATMOS",
-                title=f"{prefix}クラスの雰囲気・先生・学校行事",
-                subtitle="落ち着き具合、先生の対応、行事の盛り上がりなど",
-                placeholder="良い点や、正直ちょっと気になっている点・微妙な点があれば教えてください",
-            ),
-            SpotPresetItemSpec(
-                preset_id="EDU_AFTERSCHOOL",
-                title=f"{prefix}放課後の過ごし方・学童・児童館・預かり",
-                subtitle="放課後にどこで過ごすか、預かりの入りやすさや満足度など",
-                placeholder="学童・放課後ひろば・児童館や友達と遊ぶ場所の使い勝手・困りごとなど",
-            ),
-            SpotPresetItemSpec(
-                preset_id="EDU_EXAM_TREND",
-                title=f"{prefix}教育熱心度・中学受験や進学の傾向",
-                subtitle="周囲の中学受験率の肌感覚、進学先への熱量など",
-                placeholder="クラスの何割くらいが受験するか、落ち着いた進学環境かなど率直な印象を教えてください",
-            ),
-            SpotPresetItemSpec(
-                preset_id="EDU_PTA",
-                title=f"{prefix}PTA活動・保護者同士の雰囲気",
-                subtitle="役員負担の重さ・デジタル化・保護者の関わりやすさ",
-                placeholder="PTAや保護者会の負担感、雰囲気で良い点・改善してほしい点など",
-            ),
-        ]
-        edu_prompt = f"{school_label_joined}について、項目ごとに☀️晴れ・☁️曇り・☔雨で評価とコメントを教えてください（児童館や放課後スポットを地図から追加することもできます）。"
-    else:
-        edu_presets = [
-            SpotPresetItemSpec(
-                preset_id="PRE_ATMOS",
-                title="通っている保育園・幼稚園の雰囲気・先生・預かり保育",
-                subtitle="入園のしやすさ、延長・預かり保育の使い勝手、先生の様子",
-                placeholder="通わせてみて良い点や、もう少しこうだったらと思う点など",
-            ),
-            SpotPresetItemSpec(
-                preset_id="PRE_DROPOFF",
-                title="毎日の送迎ルート・駐輪やベビーカーのしやすさ",
-                subtitle="雨の日の送迎、園周辺の道幅や駐輪スペースなど",
-                placeholder="送迎で助かっていることや、ヒヤッとする・不便な点など",
-            ),
-            SpotPresetItemSpec(
-                preset_id="PRE_ELEM_REP",
-                title="これから進む予定の小学校区の評判・印象",
-                subtitle="ママ友・パパ友から聞く噂や、入学前に気になっていること",
-                placeholder="周囲で聞く評判や、期待・不安に感じていることなど",
-            ),
-        ]
-        edu_prompt = "お子さまの園環境やこれから進む小学校区について、項目ごとに☀️晴れ・☁️曇り・☔雨で評価とコメントを教えてください。"
-
-    t_school = SpotThemeSpec(
-        topic_code="SCHOOL_EDUCATION",
-        short_label="🏫 通学校・園",
-        title="通学校・園の項目別評価",
-        mode="HYBRID",
-        prompt_ja=edu_prompt,
-        sub_hint_ja="1項目につき +1ポイント貯まります。児童館など具体的な施設は上の入力欄・地図からも追加できます。",
-        input_placeholder="例：新蒲田児童館、わくわくスクールなど（任意でスポット追加）",
-        recommended_points=4,
-        requires_map_pin=True,
-        preset_items=edu_presets,
-    )
-
-    # 3. 習い事・塾・スポーツクラブ（年齢帯に応じた切り口）
-    if has_jh:
-        lessons_prompt = "お子さま（中学生）が通っている、またはご近所にある進学塾・個別指導塾・スポーツクラブなどを教えてください（※複数回答OK・『近くにこういう塾が欲しい』も歓迎です）"
-        lessons_ph = "例：早稲田アカデミー、公文、近くのサッカースクールなど"
-    elif has_elem:
-        lessons_prompt = "放課後や休日にお子さま（小学生）が通う塾・児童館・預かりサービス・習い事教室があれば教えてください（※複数回答OK）"
-        lessons_ph = "例：スイミング、くもん、英語教室、児童館など"
-    elif has_preschool:
-        lessons_prompt = "未就学のお子さまが通っている（または気になっている）体操・スイミング・リトミック・幼児教室などがあれば教えてください（※複数回答OK）"
-        lessons_ph = "例：ベビースイミング、幼児教室、音楽教室など"
-    else:
-        lessons_prompt = "お子さまが小・中学生の頃に通っていた（または周辺にあった）塾・習い事・スポーツクラブなどがあれば教えてください（※複数回答OK）"
-        lessons_ph = "例：駅前の進学塾、スイミングスクールなど"
-
-    t_lessons = SpotThemeSpec(
-        topic_code="LESSONS_CRAM",
-        short_label="✏️ 習い事・塾",
-        title="放課後の塾・習い事・スポーツクラブ",
-        mode="MAP_SPOTS",
-        prompt_ja=lessons_prompt,
-        sub_hint_ja="教室名だけでもOKです（場所がわかる場合は地図ピンも付けられます）。送迎のしやすさや月謝・先生の微妙な点などもぜひ教えてください。",
-        input_placeholder=lessons_ph,
-        recommended_points=2,
-        requires_map_pin=False,
-    )
-
-    # 4. 子育て外出（公園・飲食店・預かり） vs 大人の休日・外食
-    if has_preschool and not (has_elem or has_jh):
-        parks_prompt = "小さなお子さまと行くご近所の公園、子連れで行く飲食店、一時預かりスポットなどを教えてください（※複数回答OK・ベビーカーで入りづらかった店や遊具が微妙な公園もぜひ！）"
-    else:
-        parks_prompt = "お子さまと一緒に行く公園や遊び場、家族で入る飲食店・ファミレスなどを教えてください（※複数回答OK・混雑や入りづらさなど☁️曇り・☔雨の本音も大歓迎です）"
-
-    t_child_parks = SpotThemeSpec(
-        topic_code="CHILDCARE_PARKS_DINING",
-        short_label="🌳 公園・子連れ外食",
-        title="お子さまと行く公園・飲食店・お出かけ先",
-        mode="MAP_SPOTS",
-        prompt_ja=parks_prompt,
-        sub_hint_ja="公園名やお店の名前を複数まとめて入力できます。名前がわからない小さな公園は「地図を直接タップ」で追加できます。",
-        input_placeholder="例：西蒲田公園とタイヤ公園とサイゼリヤ（複数まとめてOK）",
-        recommended_points=3,
-        requires_map_pin=True,
-    )
-
-    leisure_prompt = (
-        "普段のお散歩や地域の集まり、馴染みの喫茶店・飲食店・銭湯など、休日や空いた時間に関わる場所を教えてください（※複数回答OK・最近変わって残念な場所なども歓迎です）"
-        if senior
-        else "休日の外食・カフェ・居酒屋・リフレッシュ場所など、ご近所のお店やスポットを教えてください（※複数回答OK・『入ったけど微妙だった店』もぜひ教えてください）"
-    )
-    t_adult_leisure = SpotThemeSpec(
-        topic_code="FAMILY_OR_LEISURE",
-        short_label="🍵 馴染みの店・余暇" if senior else "🍽️ 休日・外食・カフェ",
-        title="休日の過ごし方・飲食店・リフレッシュ場所",
-        mode="MAP_SPOTS",
-        prompt_ja=leisure_prompt,
-        sub_hint_ja="音声・文字で複数まとめて入力できます。辞書にない個人店は地図タップでピンを立ててください。",
-        input_placeholder="例：歓迎本店とコメダ珈琲と近所のパン屋（複数まとめてOK）",
-        recommended_points=3,
-        requires_map_pin=True,
-    )
-
-    # 5. 病院・小児科・薬局
-    med_prompt = (
-        "お子さまの小児科・耳鼻科・歯医者や、ご家族が使う病院・クリニック・薬局を教えてください（※複数回答OK・待ち時間や予約の取りづらさ等もぜひ！）"
-        if has_kids_any
-        else "ご近所にある病院・クリニック・歯科・薬局などを教えてください（※複数回答OK・かかりつけ医のほか『混んでいて微妙だった病院』等も歓迎です）"
-    )
-    t_medical = SpotThemeSpec(
-        topic_code="MEDICAL_CLINICS",
-        short_label="🏥 病院・薬局",
-        title="ご近所の病院・クリニック・薬局",
-        mode="MAP_SPOTS",
-        prompt_ja=med_prompt,
-        sub_hint_ja="複数まとめて入力OKです。予約のしやすさ、先生の対応、待ち時間などの本音を☀️☁️☔で教えてください。",
-        input_placeholder="例：東邦大病院と〇〇小児科とスギ薬局（複数まとめてOK）",
-        recommended_points=2,
-        requires_map_pin=True,
-    )
-
-    # 6. 安全・防犯・防災（安心な道・危ない道）
-    safety_prompt = (
-        "お子さまの通学路や普段歩く道で「見守りがあり安心な場所」や、逆に「車や自転車が多くて危ない・夜暗くて避けている道・交差点」を教えてください（※複数OK）"
-        if has_kids_any
-        else "普段通る道で「明るくて安心な通り」や、逆に「夜道が不安・自転車や車が多くてヒヤッとする交差点・水害が心配な場所」を教えてください（※複数OK）"
-    )
-    t_safety = SpotThemeSpec(
-        topic_code="SAFETY_DISASTER",
-        short_label="🛡️ 安心・危ない道",
-        title="安心な道・危ない交差点・防災",
-        mode="MAP_SPOTS",
-        prompt_ja=safety_prompt,
-        sub_hint_ja="通りの名前や「〇〇交差点」と入力するか、地図上の「＋地図タップで追加」から直接ピンを立てて☀️☁️☔評価してください。",
-        input_placeholder="例：サンライズ商店街、環八の交差点、駅西口の裏通りなど",
-        recommended_points=2,
-        requires_map_pin=True,
-    )
-
-    # 7. 通勤・駅の使い勝手（勤務者のみ）
-    t_commute = SpotThemeSpec(
-        topic_code="COMMUTE",
-        short_label="🚃 通勤・使う駅",
-        title="通勤で使う駅・出入口・バス停",
-        mode="MAP_SPOTS",
-        prompt_ja="お仕事や外出で使う駅（西口・東口など）・路線・バス停・駐輪場などを挙げて、使い勝手を☀️☁️☔で評価してください。",
-        sub_hint_ja="朝の混雑、遅延時の代替ルート、駅前の駐輪場やバス便の便利さ・不便さなどを教えてください。",
-        input_placeholder="例：JR蒲田駅西口、京急蒲田駅、梅屋敷駅など",
-        recommended_points=2,
-        requires_map_pin=True,
-    )
-
-    # 8. 普段の生活動線で寄るスポット
-    t_daily = SpotThemeSpec(
-        topic_code="DAILY_ANCHOR",
-        short_label="☀️ 普段の動線",
-        title="平日の生活動線で立ち寄る場所",
-        mode="MAP_SPOTS",
-        prompt_ja="平日の朝から夜までの流れの中で、よく前を通る場所や立ち寄るコンビニ・パン屋・郵便局・銀行・図書館などがあれば教えてください（※複数OK）",
-        sub_hint_ja="ちょっとした立ち寄りスポットでも +1ポイントになります。",
-        input_placeholder="例：セブンイレブン、郵便局、区民ホール・図書館など",
-        recommended_points=2,
-        requires_map_pin=True,
-    )
-
-    # 9. 街の雰囲気（項目評価カード）
-    fit_title = (
-        "子育て世帯にとっての暮らしやすさ・治安の肌感覚"
-        if has_kids_any
-        else (
-            "年齢を重ねて暮らす場所としての安心感・住み心地"
-            if senior
-            else "単身・大人世帯にとっての暮らしやすさ・居心地"
+    # 1. 病院 (MUST)
+    themes.append(
+        SpotThemeSpec(
+            topic_code="MEDICAL_CLINICS",
+            short_label="🏥 病院・クリニック",
+            title="普段かよっているクリニックや近所の大型病院",
+            mode="MAP_SPOTS",
+            prompt_ja="普段かよっているクリニックや近所の大型病院を教えてください。一度だけ行ったことがある病院でも結構です。",
+            sub_hint_ja="大型病院、クリニック、歯科など専科病院も地図に追加して☀️☁️☔で評価してください。",
+            input_placeholder="例：〇〇総合病院、近所の〇〇歯科など",
+            recommended_points=2,
+            requires_map_pin=True,
         )
     )
-    t_town = SpotThemeSpec(
-        topic_code="TOWN_CHARACTER",
-        short_label="🏘️ 街の雰囲気",
-        title="街の雰囲気・暮らしやすさ評価",
-        mode="ITEM_CARDS",
-        prompt_ja="この街全体の雰囲気や、昼夜・平日休日の違いについて☀️晴れ・☁️曇り・☔雨で評価とコメントを教えてください。",
-        sub_hint_ja="「便利だけどガヤガヤしている（☁️曇り）」のような微妙なニュアンス大歓迎です！",
-        recommended_points=2,
-        requires_map_pin=False,
-        preset_items=[
-            SpotPresetItemSpec(
-                preset_id="TOWN_DAY_NIGHT",
-                title="街全体の雰囲気（昼と夜・平日と休日のギャップ）",
-                subtitle="駅前の賑わい、住宅街の静かさ、夜の雰囲気の変化など",
-                placeholder="どんな雰囲気の街だと感じるか、時間帯で変わる点などを教えてください",
-            ),
-            SpotPresetItemSpec(
-                preset_id="TOWN_LIFE_FIT",
-                title=fit_title,
-                subtitle="ご近所づきあい、街の客層、普段暮らしていて感じる居心地",
-                placeholder="良いところと、正直ちょっと気になるところの両方があればぜひ教えてください",
-            ),
-        ],
+
+    # 2. お買い物（近所）
+    themes.append(
+        SpotThemeSpec(
+            topic_code="SHOPPING_EVERYDAY",
+            short_label="🛒 普段のお買い物",
+            title="ご近所のお店や、普段行かれるお買い物スポット",
+            mode="MAP_SPOTS",
+            prompt_ja="ご近所のお店や、普段行かれるお買い物スポットについて教えてください。",
+            sub_hint_ja="ショッピングモールやスーパー、ドラッグストアや個人店でも結構です。",
+            input_placeholder="例：蒲田周辺のスーパー、個人店舗など",
+            recommended_points=2,
+            requires_map_pin=True,
+        )
     )
 
-    # 10. 季節・自然
-    t_season = SpotThemeSpec(
-        topic_code="SEASON_NATURE",
-        short_label="🌸 季節・自然",
-        title="季節の移り変わりや自然を感じる場所",
-        mode="MAP_SPOTS",
-        prompt_ja="桜並木や川沿い、緑道、公園など、この辺りで季節や自然を感じる場所があれば教えてください（※複数OK）",
-        sub_hint_ja="お花見や散歩で好きな点、虫・手入れ・混雑など気になる点もあれば教えてください。",
-        input_placeholder="例：呑川沿いの桜、多摩川台、西蒲田公園など",
-        recommended_points=1,
-        requires_map_pin=True,
+    # 3. お買い物（休日）
+    themes.append(
+        SpotThemeSpec(
+            topic_code="SHOPPING_WEEKEND",
+            short_label="🛍️ 休日のお買い物",
+            title="近隣で休日に車や電車でお出かけするお買い物スポット",
+            mode="MAP_SPOTS",
+            prompt_ja="近隣で休日に車や電車でお出かけするお買い物スポットはありますか？",
+            sub_hint_ja="他のエリアの大型商業施設などの商業施設（蒲田ならラゾーナ川崎や大井町トラックスなど）",
+            input_placeholder="例：ラゾーナ川崎、大井町トラックスなど",
+            recommended_points=2,
+            requires_map_pin=True,
+        )
     )
 
-    # 11. 歴史・文化・行事
-    t_culture = SpotThemeSpec(
-        topic_code="CULTURE_NATURE_SPOTS",
-        short_label="⛩️ 歴史・行事",
-        title="歴史・文化スポットや地域のお祭り・行事",
-        mode="MAP_SPOTS",
-        prompt_ja="神社仏閣や商店街のお祭り、黒湯温泉・銭湯など、地域の歴史や文化を感じるスポットがあれば教えてください（※複数OK）",
-        sub_hint_ja="これから住む人にも知ってほしい場所や、ずっと残してほしい場所などを教えてください。",
-        input_placeholder="例：蒲田八幡神社、梅屋敷のお祭り、改正湯など",
-        recommended_points=1,
-        requires_map_pin=True,
+    # 4. ペット (ペット飼育者のみ)
+    if has_pets:
+        themes.append(
+            SpotThemeSpec(
+                topic_code="PET_SERVICES",
+                short_label="🐶 ペット関連",
+                title="おすすめの動物病院やペットフードを買うならここ",
+                mode="MAP_SPOTS",
+                prompt_ja="おすすめの動物病院やペットフードを買うならここ、というスポットを教えてください。",
+                sub_hint_ja="蒲田周辺でなくても結構です。",
+                input_placeholder="例：〇〇動物病院、〇〇ペットショップなど",
+                recommended_points=2,
+                requires_map_pin=True,
+            )
+        )
+
+    # 5. 公園・季節・自然
+    themes.append(
+        SpotThemeSpec(
+            topic_code="SEASON_NATURE",
+            short_label="🌸 季節・自然",
+            title="この辺りで季節や自然を感じる場所",
+            mode="MAP_SPOTS",
+            prompt_ja="この辺りで季節や自然を感じる場所があれば教えてください。",
+            sub_hint_ja="桜並木や川沿い、緑道、公園など、地図に追加して評価してください。",
+            input_placeholder="例：呑川沿い、多摩川台公園など",
+            recommended_points=2,
+            requires_map_pin=True,
+        )
     )
 
-    # 12. 住まい・引っ越しギャップ
-    t_housing = SpotThemeSpec(
-        topic_code="HOUSING_AND_RELOCATION",
-        short_label="🏠 住まい",
-        title="この街に住む決め手と、住んでみてのギャップ",
-        mode="ITEM_CARDS",
-        prompt_ja="このエリアに住むと決めた理由と、実際に住んでみて「想像と違ったこと」を☀️☁️☔で評価してください。",
-        recommended_points=1,
-        requires_map_pin=False,
-        preset_items=[
-            SpotPresetItemSpec(
-                preset_id="HOUSING_GAP",
-                title="住む前の期待と、実際に住んでみての実感・ギャップ",
-                subtitle="交通利便性・家賃相場・騒音・買い物など住んでわかった本音",
-                placeholder="決め手になったことと、住んでみて意外だったこと（良い意味でも悪い意味でも）を教えてください",
-            ),
-        ],
+    # 6. 安心・危ない道
+    themes.append(
+        SpotThemeSpec(
+            topic_code="SAFETY_DISASTER",
+            short_label="🛡️ 安心・危ない道",
+            title="安心な通りや、ヒヤッとする交差点",
+            mode="MAP_SPOTS",
+            prompt_ja="普段通る道で「明るくて安心な通り」や、逆に「夜にはあまり通りたくない道や車が多くてヒヤッとする交差点」があれば教えてください。",
+            sub_hint_ja="通りの名前や「〇〇交差点」と入力するか、地図上の「＋地図タップで追加」から直接ピンを立てて☀️☁️☔評価してください。",
+            input_placeholder="例：〇〇商店街、環八の交差点など",
+            recommended_points=2,
+            requires_map_pin=True,
+        )
     )
 
-    # 13. 地域の困りごと・要望
-    t_needs = SpotThemeSpec(
-        topic_code="LOCAL_CHALLENGES_NEEDS",
-        short_label="💡 困りごと・要望",
-        title="地域の困りごと・「もっとこうなってほしい」要望",
-        mode="HYBRID",
-        prompt_ja="暮らしの中で「ここがもう少しこうだったら」「こんなお店・施設が欲しい」と思うことを教えてください（特定の場所があれば地図からも追加できます）。",
-        input_placeholder="例：〇〇交差点の駐輪場、西口のカフェなど（任意で場所追加）",
-        recommended_points=1,
-        requires_map_pin=True,
-        preset_items=[
-            SpotPresetItemSpec(
-                preset_id="LOCAL_NEEDS_MAIN",
-                title="街への要望・足りていないお店や施設",
-                subtitle="日常の不満や「これがあればもっと良くなるのに！」という本音",
-                placeholder="不便をどうやってしのいでいるか、どんなお店・改善があると嬉しいか教えてください",
-            ),
-        ],
+    # 7. 暮らし全般 - 要望 (通勤者以外、ただし全員に聞く指示あり)
+    themes.append(
+        SpotThemeSpec(
+            topic_code="LOCAL_CHALLENGES_NEEDS",
+            short_label="💡 街への要望",
+            title="この街で「ここがもう少しこうだったら」「こんなお店・施設が欲しい」と思うこと",
+            mode="ITEM_CARDS",
+            prompt_ja="この街で「ここがもう少しこうだったら」「こんなお店・施設が欲しい」と思うことを教えてください（特定の場所があれば地図からも追加できます）。",
+            sub_hint_ja="駅前の駐輪場が少ない、役所がいつも混んでいるなど（自由回答）",
+            recommended_points=2,
+            requires_map_pin=False,
+            preset_items=[
+                SpotPresetItemSpec(
+                    preset_id="NEEDS_FREE",
+                    title="街への要望・欲しい施設",
+                    placeholder="自由回答でご記入ください",
+                    requires_weather_rating=False,
+                )
+            ]
+        )
     )
 
-    # 14. これから住む人への一言
-    t_advice = SpotThemeSpec(
-        topic_code="NEWCOMER_ADVICE",
-        short_label="🎁 住む人への一言",
-        title="これから引っ越してくる人へ伝えたいリアルな一言",
-        mode="ITEM_CARDS",
-        prompt_ja="最後に、これからこの街に住もうか迷っている人へ「住んでいるからこそ伝えたいコツや注意点」があれば教えてください（+1ポイント）。",
-        recommended_points=1,
-        requires_map_pin=False,
-        preset_items=[
-            SpotPresetItemSpec(
-                preset_id="ADVICE_MAIN",
-                title="これから住む人へのアドバイス・知っておくべきリアル",
-                subtitle="エリア選びのコツ、時間帯の注意、おすすめの暮らし方など",
-                placeholder="良い面も気をつける面も含めて、率直なひとことをお願いします！",
-                requires_weather_rating=False,
-            ),
-        ],
-    )
-
-    # 属性別の優先順並べ替え
-    if include_edu:
-        ordered: List[SpotThemeSpec] = [
-            t_shopping,
-            t_school,
-            t_lessons,
-            t_child_parks,
-            t_medical,
-            t_safety,
-        ]
-        if working:
-            ordered.append(t_commute)
-        ordered.extend([t_daily, t_town, t_season, t_culture, t_needs, t_advice])
-        return ordered
-
-    if senior:
-        ordered_senior: List[SpotThemeSpec] = [
-            t_shopping,
-            t_medical,
-            t_culture,
-            t_season,
-            t_adult_leisure,
-            t_safety,
-        ]
-        if working:
-            ordered_senior.append(t_commute)
-        ordered_senior.extend([t_daily, t_town, t_housing, t_needs, t_advice])
-        return ordered_senior
-
-    ordered_adult: List[SpotThemeSpec] = [t_shopping]
+    # 8. 暮らし全般 - 通勤 (通勤者)
     if working:
-        ordered_adult.append(t_commute)
-    ordered_adult.extend(
-        [
-            t_adult_leisure,
-            t_safety,
-            t_medical,
-            t_daily,
-            t_town,
-            t_season,
-            t_culture,
-            t_housing,
-            t_needs,
-            t_advice,
-        ]
+        themes.append(
+            SpotThemeSpec(
+                topic_code="COMMUTE_FREE",
+                short_label="🚃 通勤について",
+                title="朝の通勤に使う駅や向かう駅、混雑度合い",
+                mode="ITEM_CARDS",
+                prompt_ja="朝の通勤には蒲田駅、または梅屋敷駅の何時台の電車で何駅に向かうか、また混雑度合いを教えてください。",
+                sub_hint_ja="通勤で使う駅と勤務先の駅について（自由回答）",
+                recommended_points=2,
+                requires_map_pin=False,
+                preset_items=[
+                    SpotPresetItemSpec(
+                        preset_id="COMMUTE_FREE",
+                        title="通勤ルートと混雑状況",
+                        placeholder="何時台の電車でどこへ向かうか、混み具合など",
+                        requires_weather_rating=False,
+                    )
+                ]
+            )
+        )
+
+    # 9. 暮らし全般 - 住んだ理由 (賃貸メインだが全員)
+    themes.append(
+        SpotThemeSpec(
+            topic_code="REASON_FOR_LIVING",
+            short_label="🏠 住んだ理由",
+            title="この街に住んだ理由",
+            mode="ITEM_CARDS",
+            prompt_ja="この街に住んだ理由を教えてください。",
+            sub_hint_ja="新たに住まいを探すなら、また蒲田周辺を選びますか？それとも他の場所ですか？（自由回答）",
+            recommended_points=2,
+            requires_map_pin=False,
+            preset_items=[
+                SpotPresetItemSpec(
+                    preset_id="REASON_FREE",
+                    title="住んだ理由と今後の住み替え意向",
+                    placeholder="住んだ決め手や、次に引っ越すならどこが良いかなど",
+                    requires_weather_rating=False,
+                )
+            ]
+        )
     )
-    return ordered_adult
+
+    # 10. リラックススポット
+    themes.append(
+        SpotThemeSpec(
+            topic_code="RELAX_SPOTS",
+            short_label="☕ リラックス",
+            title="馴染みの喫茶店・飲食店・銭湯など",
+            mode="MAP_SPOTS",
+            prompt_ja="馴染みの喫茶店・飲食店・銭湯など、休日や空いた時間に立ち寄りたくなる癒しのスポットを教えてください。",
+            sub_hint_ja="最近変わってしまって残念な場所なども歓迎です。",
+            input_placeholder="例：〇〇喫茶店、近所の銭湯など",
+            recommended_points=2,
+            requires_map_pin=True,
+        )
+    )
+
+    # 11. 歴史・行事
+    themes.append(
+        SpotThemeSpec(
+            topic_code="HISTORY_CULTURE",
+            short_label="⛩️ 歴史・行事",
+            title="神社仏閣やお祭りなど、地域の歴史や文化を感じるスポット",
+            mode="MAP_SPOTS",
+            prompt_ja="神社仏閣やお祭りなど、地域の歴史や文化を感じるスポットがあれば教えてください。",
+            input_placeholder="例：〇〇神社、〇〇のお祭り会場など",
+            recommended_points=2,
+            requires_map_pin=True,
+        )
+    )
+
+    # 12. 防災
+    themes.append(
+        SpotThemeSpec(
+            topic_code="DISASTER_PREVENTION",
+            short_label="🌊 防災・水害",
+            title="災害や水害が心配な場所",
+            mode="MAP_SPOTS",
+            prompt_ja="災害や・水害が心配な場所はありますか？",
+            input_placeholder="例：〇〇川の近く、低い土地など",
+            recommended_points=2,
+            requires_map_pin=True,
+        )
+    )
+
+    # 13. 子育て全般 (子育て中 or 卒業世代女性)
+    if is_childcare_or_grad_woman:
+        themes.append(
+            SpotThemeSpec(
+                topic_code="CHILDCARE_OVERALL",
+                short_label="👶 子育て環境",
+                title="この街は、子育てをする場所としては、どう感じますか？",
+                mode="ITEM_CARDS",
+                prompt_ja="この街は、子育てをする場所としては、どう感じますか？",
+                sub_hint_ja="自由回答",
+                recommended_points=2,
+                requires_map_pin=False,
+                preset_items=[
+                    SpotPresetItemSpec(
+                        preset_id="CHILDCARE_FREE",
+                        title="街の子育て環境について",
+                        placeholder="子育てしやすさや、感じる課題など",
+                        requires_weather_rating=False,
+                    )
+                ]
+            )
+        )
+
+    # 14. 子育て - 小学校 (子育て世帯 MUST)
+    if has_elem or has_kids_any:
+        themes.append(
+            SpotThemeSpec(
+                topic_code="ELEMENTARY_SCHOOL_FREE",
+                short_label="🎒 小学校",
+                title="お子さんが通っている小学校",
+                mode="ITEM_CARDS",
+                prompt_ja="通っている小学校についてお聞きします。お子さんが通っている小学校は、どんな学校だと感じていますか？通わせてみての感想を教えてください。",
+                sub_hint_ja="自由回答",
+                recommended_points=2,
+                requires_map_pin=False,
+                preset_items=[
+                    SpotPresetItemSpec(
+                        preset_id="ELEM_FREE",
+                        title="小学校の感想",
+                        placeholder="学校の雰囲気や良い点、気になる点など",
+                        requires_weather_rating=False,
+                    )
+                ]
+            )
+        )
+
+    # 15. 子育て - 中学校 (子育て世帯 MUST)
+    if has_jh or has_kids_any:
+        themes.append(
+            SpotThemeSpec(
+                topic_code="JUNIOR_HIGH_SCHOOL_FREE",
+                short_label="🏫 中学校",
+                title="お子さんが通っている中学校",
+                mode="ITEM_CARDS",
+                prompt_ja="通っている中学校についてお聞きします。どんな学校だと感じていますか？通わせてみての感想を教えてください。",
+                sub_hint_ja="自由回答",
+                recommended_points=2,
+                requires_map_pin=False,
+                preset_items=[
+                    SpotPresetItemSpec(
+                        preset_id="JH_FREE",
+                        title="中学校の感想",
+                        placeholder="学校の雰囲気や良い点、気になる点など",
+                        requires_weather_rating=False,
+                    )
+                ]
+            )
+        )
+
+    # 16. 子育て - 公園・散歩道 (子育て世帯 MUST)
+    if has_kids_any:
+        themes.append(
+            SpotThemeSpec(
+                topic_code="CHILDCARE_PARKS_DINING",
+                short_label="🌳 公園・散歩道",
+                title="お子様とよく行く公園や散歩道",
+                mode="MAP_SPOTS",
+                prompt_ja="お子様とよく行く公園や散歩道などがあれば教えてください。",
+                input_placeholder="例：〇〇公園、〇〇緑道など",
+                recommended_points=2,
+                requires_map_pin=True,
+            )
+        )
+
+    import random
+    # シャッフルや間引き処理（MUST以外を適度に絞る）
+    # MUST: MEDICAL_CLINICS, REASON_FOR_LIVING (住まい), 子育て世帯なら小学校、中学校、公園
+    must_codes = {"MEDICAL_CLINICS", "REASON_FOR_LIVING", "ELEMENTARY_SCHOOL_FREE", "JUNIOR_HIGH_SCHOOL_FREE", "CHILDCARE_PARKS_DINING"}
+    
+    must_themes = [t for t in themes if t.topic_code in must_codes]
+    optional_themes = [t for t in themes if t.topic_code not in must_codes]
+    
+    # Optionalなテーマから6つ程度をランダムピックして、全体で10テーマ強（20-25pt相当）にする
+    random.seed(profile.session_id if profile else 42)
+    selected_optionals = random.sample(optional_themes, min(len(optional_themes), 7))
+    
+    final_themes = must_themes + selected_optionals
+    # 元の順序を維持
+    ordered_final = [t for t in themes if t in final_themes]
+    
+    return ordered_final
 
 
 def _ensure_preset_drafts_for_topic(state: SpotSurveyState, topic_code: str) -> None:
@@ -1012,10 +943,21 @@ class SpotEvalService:
             if e.entry_id != entry.entry_id and e.entry_kind != "FOLLOWUP_ANSWER"
         ]
         other_str = "、".join(other_spots[:4]) if other_spots else "まだ他になし"
+        
+        has_kids = "子育て世帯" if has_children(profile) else "大人"
+
+        # 特別な追い質問指示
+        custom_directive = ""
+        if theme.topic_code == "SHOPPING_EVERYDAY" and has_children(profile):
+            custom_directive = "※【必須】「小さいお子さんと一緒に出かけやすいか」について、理由も含めて深掘りして聞いてください。"
+        elif theme.topic_code == "REASON_FOR_LIVING":
+            custom_directive = "※【必須】「新たに住まいを探すなら、また蒲田周辺（今のエリア）を選びますか？それとも他の場所ですか？するならどこか？」を含めて聞いてください。"
+        elif theme.topic_code in ("ELEMENTARY_SCHOOL_FREE", "JUNIOR_HIGH_SCHOOL_FREE"):
+            custom_directive = "※【必須】「お子さんが通っている習い事や塾はありますか？教室名と、そこを選んだ決め手」について聞いてください。"
 
         system_prompt = (
             "あなたは不動産環境調査『Area Voice』の親しみやすい聞き手（小梅ちゃん）です。\n"
-            "回答者がスポットまたは項目に対して『☀️晴れ・☁️曇り・☔雨』の評価と理由コメントを入力しました。\n"
+            "回答者がスポットまたは項目に対してコメントを入力しました。\n"
             "あなたの役割は、①短い自然な共感・相槌（1文・35文字以内）と、②さらに一歩だけ具体的なエピソードや本音を引き出す『追い質問（1問のみ・75文字以内）』をJSONで返すことです。\n"
             "【絶対ルール】\n"
             "1. カッコ書きで答えの例（「（例えば品揃えや価格など）」等）を絶対に提示しない・誘導しない。\n"
@@ -1023,6 +965,7 @@ class SpotEvalService:
             "3. 『☀️晴れ』の場合は、いつ・誰とどんな目的で使うか、または『逆に、混む時間帯やここだけは少し惜しいと感じる点はありますか？』とゆらぎ（両義性）を優しく聞く。\n"
             "4. 同じテーマで他のスポットも挙がっている場合は、他のお店・場所との使い分けを聞いてもよい。\n"
             "5. すでにコメント内に書かれていることは聞き直さない。\n"
+            f"{custom_directive}\n"
             '出力形式: {"empathy": "...", "followup_question": "..."} のJSONのみ。'
         )
         safe_spot = wrap_untrusted_respondent_text(entry.spot_name)
@@ -1044,11 +987,19 @@ class SpotEvalService:
                 if fq:
                     if not fq.endswith(("？", "?", "か。", "さい。")):
                         fq = fq.rstrip("。") + "？"
-                    return (emp or "具体的なご評価ありがとうございます！", fq)
+                    return (emp or "具体的なご意見ありがとうございます！", fq)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Spot followup LLM fallback err=%s", type(exc).__name__)
 
-        # 決定論フォールバック（LLM未設定・一時制限時でも自然につながる追い質問）
+        # 決定論フォールバック
+        if custom_directive:
+            if theme.topic_code == "SHOPPING_EVERYDAY":
+                return "ありがとうございます！", "ちなみに、小さいお子さんと一緒にお買い物に出かけやすいスポットはありますか？理由もあわせて教えてください。"
+            if theme.topic_code == "REASON_FOR_LIVING":
+                return "貴重なご意見ありがとうございます！", "もし次に引っ越すとしたら、また今のエリアを選びますか？それとも他の場所が良いですか？"
+            if theme.topic_code in ("ELEMENTARY_SCHOOL_FREE", "JUNIOR_HIGH_SCHOOL_FREE"):
+                return "ありがとうございます！", "お子さんが通っている習い事や塾はありますか？もしあれば、教室名とそこを選んだ決め手を教えてください。"
+
         if entry.rating == "CLOUDY":
             return (
                 f"「{entry.spot_name}」の☁️曇り評価、リアルな実感でとても参考になります！",
@@ -1059,17 +1010,12 @@ class SpotEvalService:
                 f"「{entry.spot_name}」の率直な☔雨評価、ありがとうございます。",
                 f"その点について、普段はどうやって避けたり別のお店・ルートで対処したりしていますか？",
             )
-        if other_spots:
-            return (
-                f"「{entry.spot_name}」の評価ありがとうございます！",
-                f"先ほど挙げていただいた{other_spots[0]}などと比べて、どんな時に「{entry.spot_name}」を使い分けていますか？",
-            )
         return (
-            f"「{entry.spot_name}」の評価ありがとうございます！",
+            f"「{entry.spot_name}」について教えていただきありがとうございます！",
             f"「{entry.spot_name}」は主にどんな時間帯や場面で使いますか？もし「良いけれどここだけは少し惜しい」という点があればあわせて教えてください。",
         )
 
-    async def evaluate_spot_card(
+    async def te_spot_card(
         self,
         session_id: str,
         req: SpotEvaluateRequest,

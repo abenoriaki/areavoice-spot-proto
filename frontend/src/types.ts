@@ -114,6 +114,7 @@ export interface RespondentProfileInput {
   work_style?: string;
   mobility_modes: string[];
   active_time_bands: string[];
+  has_pets?: boolean | null;
   recruitment_channel?: string;
 }
 

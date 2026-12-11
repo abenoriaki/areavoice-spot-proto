@@ -275,6 +275,7 @@ class RespondentProfileInput(BaseModel):
     work_style: WorkStyle = "UNKNOWN"
     mobility_modes: List[MobilityMode] = Field(default_factory=list)
     active_time_bands: List[ActiveTimeBand] = Field(default_factory=list)
+    has_pets: Optional[bool] = None
     recruitment_channel: str = Field(default="DIRECT", max_length=40)
 
     @model_validator(mode="after")

@@ -1118,6 +1118,7 @@ class InterviewRepository:
                         work_style TEXT NOT NULL DEFAULT 'UNKNOWN',
                         mobility_modes_json TEXT NOT NULL DEFAULT '[]',
                         active_time_bands_json TEXT NOT NULL DEFAULT '[]',
+                        has_pets BOOLEAN,
                         recruitment_channel TEXT NOT NULL DEFAULT 'DIRECT',
                         updated_at TEXT NOT NULL
                     );
@@ -1988,9 +1989,9 @@ class InterviewRepository:
                         relation_to_area, housing_type, household_type, children_count,
                         child_school_stages, school_district, work_style, mobility_modes, active_time_bands,
                         recruitment_channel, gender, elementary_children_count, elementary_schools,
-                        junior_high_children_count, junior_high_schools, updated_at
+                        junior_high_children_count, junior_high_schools, has_pets, updated_at
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s::jsonb, %s::jsonb, %s,
-                              %s, %s, %s::jsonb, %s, %s::jsonb, now())
+                              %s, %s, %s::jsonb, %s, %s::jsonb, %s, now())
                     ON CONFLICT (session_id) DO UPDATE SET
                         gender = EXCLUDED.gender,
                         elementary_children_count = EXCLUDED.elementary_children_count,
@@ -2032,6 +2033,7 @@ class InterviewRepository:
                         json.dumps(profile.elementary_schools, ensure_ascii=False),
                         profile.junior_high_children_count,
                         json.dumps(profile.junior_high_schools, ensure_ascii=False),
+                        profile.has_pets,
                     ),
                 )
                 conn.commit()
@@ -2046,8 +2048,8 @@ class InterviewRepository:
                     child_school_stages_json, elementary_children_count, elementary_schools_json,
                     junior_high_children_count, junior_high_schools_json, school_district,
                     work_style, mobility_modes_json, active_time_bands_json,
-                    recruitment_channel, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    recruitment_channel, has_pets, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET
                     age_band = excluded.age_band,
                     gender = excluded.gender,

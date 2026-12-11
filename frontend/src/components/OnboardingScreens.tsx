@@ -502,6 +502,7 @@ export const MultiStepProfileScreen: React.FC<SinglePageProfileProps> = ({
     if (!profileForm.age_band) missing.push("年代");
     if (!profileForm.gender) missing.push("性別");
     if (!profileForm.household_type) missing.push("世帯構成");
+    if (profileForm.has_pets === null) missing.push(\"ペットの有無\");
     if (
       (profileForm.household_type === "MULTIGENERATIONAL" || profileForm.household_type === "OTHER") &&
       hasKidsInExtendedHousehold === null
@@ -638,6 +639,29 @@ export const MultiStepProfileScreen: React.FC<SinglePageProfileProps> = ({
               </button>
             </div>
           )}
+        </div>
+
+
+
+        {/* ペットの有無 */}
+        <div className="field-block-compact">
+          <label className="field-label-compact">ペットの有無</label>
+          <div className="chip-group-compact">
+            <button
+              type="button"
+              className={`chip chip-compact ${profileForm.has_pets === true ? "selected" : ""}`}
+              onClick={() => setProfileForm((prev) => ({ ...prev, has_pets: true }))}
+            >
+              あり
+            </button>
+            <button
+              type="button"
+              className={`chip chip-compact ${profileForm.has_pets === false ? "selected" : ""}`}
+              onClick={() => setProfileForm((prev) => ({ ...prev, has_pets: false }))}
+            >
+              なし
+            </button>
+          </div>
         </div>
 
         {/* お子さまの人数・年齢帯・小中学校プルダウン */}
