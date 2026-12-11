@@ -502,7 +502,7 @@ export const MultiStepProfileScreen: React.FC<SinglePageProfileProps> = ({
     if (!profileForm.age_band) missing.push("年代");
     if (!profileForm.gender) missing.push("性別");
     if (!profileForm.household_type) missing.push("世帯構成");
-    if (profileForm.has_pets === null) missing.push(\"ペットの有無\");
+    if (profileForm.has_pets === null) missing.push("ペットの有無");
     if (
       (profileForm.household_type === "MULTIGENERATIONAL" || profileForm.household_type === "OTHER") &&
       hasKidsInExtendedHousehold === null
