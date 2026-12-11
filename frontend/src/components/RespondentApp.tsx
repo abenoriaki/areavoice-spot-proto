@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { describeSttServerError, interviewApi, makeClientTurnId } from "../api/client";
-import { VoiceRecorder, describeRecording, isSilentRecording } from "../audio/voiceRecorder";
+import { VoiceRecorder, describeRecording, isSilentRecording, setAudioSessionType } from "../audio/voiceRecorder";
 import type {
   CampaignRecord,
   DisambiguationCandidate,
@@ -36,6 +36,29 @@ interface RespondentAppProps {
 
 const RESUME_KEY_PREFIX = "areavoice_spot_resume_";
 const COMPLETED_DEVICE_KEY_PREFIX = "areavoice_spot_done_";
+const SILENT_UNLOCK_WAV =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+const VOICE_OUT_STORAGE_KEY = "areavoice_v2_mascot_tts_enabled";
+const VOICE_PITCH_STORAGE_KEY = "areavoice_v2_mascot_pitch_preset";
+const VOICE_SPEED_STORAGE_KEY = "areavoice_v2_mascot_speed_preset";
+type MascotPitchPreset = "kotori" | "piyoko" | "gentle";
+type MascotSpeedPreset = "slow" | "slower" | "normal";
+
+let stopAnyMascotSpeechGlobal: (() => void) | null = null;
+
+function pickCuteJapaneseSpeechVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const jaVoices = voices.filter((v) => /^ja([-_]|$)/i.test(v.lang) || v.name.includes("日本語"));
+  if (jaVoices.length === 0) return null;
+  const preferredOrder = ["O-Ren", "Kyoko", "Nanami", "Google 日本語", "Haruka", "Sayaka"];
+  for (const kw of preferredOrder) {
+    const hit = jaVoices.find((v) => v.name.includes(kw));
+    if (hit) return hit;
+  }
+  const nonMale = jaVoices.find((v) => !/otoya|hattori|ichiro|keita|male/i.test(v.name));
+  return nonMale || jaVoices[0];
+}
 
 function storageKeyForSlug(slug: string): string {
   return `${RESUME_KEY_PREFIX}${slug}`;
@@ -127,6 +150,7 @@ const VoiceMicButton: React.FC<VoiceMicButtonProps> = ({
   const handleToggle = async () => {
     if (disabled || transcribing) return;
     if (!recording) {
+      if (stopAnyMascotSpeechGlobal) stopAnyMascotSpeechGlobal();
       if (activeRecorderStopFn && activeRecorderStopFn !== forceCancelRef.current) {
         activeRecorderStopFn();
         activeRecorderStopFn = null;
@@ -661,7 +685,38 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   });
 
   const [testerName, setTesterName] = useState<string>(initialTesterName);
-  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState<boolean>(false);
+  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem(VOICE_OUT_STORAGE_KEY);
+      return saved === null ? true : saved === "1";
+    } catch {
+      return true;
+    }
+  });
+  const [voicePitchPreset, setVoicePitchPreset] = useState<MascotPitchPreset>(() => {
+    try {
+      const saved = window.localStorage.getItem(VOICE_PITCH_STORAGE_KEY);
+      if (saved === "kotori" || saved === "piyoko" || saved === "gentle") return saved;
+      return "kotori";
+    } catch {
+      return "kotori";
+    }
+  });
+  const [voiceSpeedPreset, setVoiceSpeedPreset] = useState<MascotSpeedPreset>(() => {
+    try {
+      const saved = window.localStorage.getItem(VOICE_SPEED_STORAGE_KEY);
+      if (saved === "slow" || saved === "slower" || saved === "normal") return saved;
+      return "slow";
+    } catch {
+      return "slow";
+    }
+  });
+  const [isMascotSpeaking, setIsMascotSpeaking] = useState<boolean>(false);
+  const [speakingTextKey, setSpeakingTextKey] = useState<string | null>(null);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const audioObjectUrlRef = useRef<string | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const lastAutoSpokenMsgRef = useRef<string>("");
   const [busy, setBusy] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -752,26 +807,239 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
     }
   }, [session?.spot_survey?.pending_followup?.followup_id]);
 
-  // 読み上げON時はマスコット発話をブラウザ音声合成で優しく読み上げ
-  useEffect(() => {
-    if (!voiceOutputEnabled || !session?.spot_survey?.last_mascot_message) return;
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(session.spot_survey.last_mascot_message);
-      u.lang = "ja-JP";
-      u.rate = 1.05;
-      window.speechSynthesis.speak(u);
-    } catch {
-      // Ignore speech synthesis errors
+  // 読み上げ制御（元バージョンと完全同一の Gemini + フォルマント調整 kotori/piyoko/gentle WAV ボイス）
+  const computePlaybackRate = (pitch: MascotPitchPreset, speed: MascotSpeedPreset): number => {
+    const serverPitchFactor = pitch === "piyoko" ? 1.3 : pitch === "gentle" ? 1.14 : 1.22;
+    const netTargetSpeed = speed === "slower" ? 0.74 : speed === "normal" ? 0.94 : 0.83;
+    return Number((netTargetSpeed / serverPitchFactor).toFixed(3));
+  };
+
+  const stopMascotSpeech = () => {
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
     }
-  }, [session?.spot_survey?.last_mascot_message, voiceOutputEnabled]);
+    if (audioPlayerRef.current) {
+      try {
+        audioPlayerRef.current.pause();
+        audioPlayerRef.current.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+    }
+    if (audioObjectUrlRef.current) {
+      URL.revokeObjectURL(audioObjectUrlRef.current);
+      audioObjectUrlRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+    }
+    setIsMascotSpeaking(false);
+    setSpeakingTextKey(null);
+  };
+
+  useEffect(() => {
+    stopAnyMascotSpeechGlobal = stopMascotSpeech;
+    return () => {
+      if (stopAnyMascotSpeechGlobal === stopMascotSpeech) stopAnyMascotSpeechGlobal = null;
+      stopMascotSpeech();
+    };
+  }, []);
+
+  const unlockAudioForMobile = () => {
+    setAudioSessionType("playback");
+    try {
+      if (!audioPlayerRef.current) {
+        audioPlayerRef.current = new Audio();
+      }
+      const player = audioPlayerRef.current;
+      player.src = SILENT_UNLOCK_WAV;
+      player.volume = 0.01;
+      const p = player.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch {
+      // Ignore
+    }
+    try {
+      if (typeof window !== "undefined" && "speechSynthesis" in window && !window.speechSynthesis.speaking) {
+        const u = new SpeechSynthesisUtterance(" ");
+        u.lang = "ja-JP";
+        u.volume = 0.01;
+        u.rate = 2.0;
+        window.speechSynthesis.speak(u);
+      }
+    } catch {
+      // Ignore
+    }
+  };
+
+  const speakMascotMessage = async (
+    sessionId: string,
+    rawText: string,
+    overridePreset?: MascotPitchPreset,
+    overrideSpeed?: MascotSpeedPreset,
+  ) => {
+    const activePreset = overridePreset || voicePitchPreset;
+    const activeSpeed = overrideSpeed || voiceSpeedPreset;
+    const cleanText = (rawText || "")
+      .replace(/[📍🎤🗺️✨🎁💡⚠️🚩☀️☁️☔🎯💬🛒🏫✏️🌳🍽️🍵🏥🛡️🚃🏘️🌸⛩️🏠]+/gu, "")
+      .replace(/※[^\n)]*\)/g, "")
+      .replace(/※[^\n]*/g, "")
+      .trim();
+    if (!cleanText) return;
+
+    stopMascotSpeech();
+    const abortCtrl = new AbortController();
+    ttsAbortRef.current = abortCtrl;
+    setSpeakingTextKey(rawText);
+
+    const blob = await interviewApi.synthesizeMascotTts(
+      sessionId,
+      cleanText,
+      abortCtrl.signal,
+      activePreset,
+    );
+    if (abortCtrl.signal.aborted) return;
+
+    if (blob) {
+      try {
+        if (!audioPlayerRef.current) audioPlayerRef.current = new Audio();
+        if (audioObjectUrlRef.current) URL.revokeObjectURL(audioObjectUrlRef.current);
+        const url = URL.createObjectURL(blob);
+        audioObjectUrlRef.current = url;
+        const player = audioPlayerRef.current as HTMLAudioElement & {
+          preservesPitch?: boolean;
+          webkitPreservesPitch?: boolean;
+          mozPreservesPitch?: boolean;
+        };
+        const targetRate = computePlaybackRate(activePreset, activeSpeed);
+        const applyPitchLock = () => {
+          player.preservesPitch = true;
+          player.webkitPreservesPitch = true;
+          player.mozPreservesPitch = true;
+          player.defaultPlaybackRate = targetRate;
+          player.playbackRate = targetRate;
+        };
+        setAudioSessionType("playback");
+        player.src = url;
+        player.volume = 1.0;
+        player.onloadedmetadata = applyPitchLock;
+        player.onplay = applyPitchLock;
+        applyPitchLock();
+        setIsMascotSpeaking(true);
+        const played = await new Promise<boolean>((resolve) => {
+          player.onended = () => resolve(true);
+          player.onerror = () => resolve(false);
+          player.play().catch(() => resolve(false));
+        });
+        if (played && !abortCtrl.signal.aborted) {
+          setIsMascotSpeaking(false);
+          setSpeakingTextKey(null);
+          return;
+        }
+        if (abortCtrl.signal.aborted) return;
+      } catch {
+        // Fallback below
+      }
+    }
+
+    // フォールバック（元バージョンと同じ可愛い声質ピッチ・速度設定）
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(cleanText);
+        u.lang = "ja-JP";
+        const v = pickCuteJapaneseSpeechVoice();
+        if (v) u.voice = v;
+        u.pitch = activePreset === "piyoko" ? 1.45 : activePreset === "gentle" ? 1.18 : 1.32;
+        u.rate = activeSpeed === "slower" ? 0.72 : activeSpeed === "normal" ? 0.94 : 0.82;
+        setIsMascotSpeaking(true);
+        u.onend = () => {
+          setIsMascotSpeaking(false);
+          setSpeakingTextKey(null);
+        };
+        u.onerror = () => {
+          setIsMascotSpeaking(false);
+          setSpeakingTextKey(null);
+        };
+        window.speechSynthesis.speak(u);
+      } catch {
+        setIsMascotSpeaking(false);
+        setSpeakingTextKey(null);
+      }
+    }
+  };
+
+  const toggleVoiceOutput = (nextVal?: boolean) => {
+    const resolved = nextVal !== undefined ? nextVal : !voiceOutputEnabled;
+    setVoiceOutputEnabled(resolved);
+    try {
+      window.localStorage.setItem(VOICE_OUT_STORAGE_KEY, resolved ? "1" : "0");
+    } catch {
+      // Ignore
+    }
+    if (!resolved) {
+      stopMascotSpeech();
+    } else {
+      unlockAudioForMobile();
+      if (session?.spot_survey?.last_mascot_message) {
+        void speakMascotMessage(session.session_id, session.spot_survey.last_mascot_message);
+      }
+    }
+  };
+
+  const cycleVoicePitchPreset = () => {
+    const order: MascotPitchPreset[] = ["kotori", "piyoko", "gentle"];
+    const next = order[(order.indexOf(voicePitchPreset) + 1) % order.length];
+    setVoicePitchPreset(next);
+    try {
+      window.localStorage.setItem(VOICE_PITCH_STORAGE_KEY, next);
+    } catch {
+      // Ignore
+    }
+    if (session?.spot_survey?.last_mascot_message && voiceOutputEnabled) {
+      unlockAudioForMobile();
+      void speakMascotMessage(session.session_id, session.spot_survey.last_mascot_message, next, voiceSpeedPreset);
+    }
+  };
+
+  const cycleVoiceSpeedPreset = () => {
+    const order: MascotSpeedPreset[] = ["slow", "slower", "normal"];
+    const next = order[(order.indexOf(voiceSpeedPreset) + 1) % order.length];
+    setVoiceSpeedPreset(next);
+    try {
+      window.localStorage.setItem(VOICE_SPEED_STORAGE_KEY, next);
+    } catch {
+      // Ignore
+    }
+    if (session?.spot_survey?.last_mascot_message && voiceOutputEnabled) {
+      unlockAudioForMobile();
+      void speakMascotMessage(session.session_id, session.spot_survey.last_mascot_message, voicePitchPreset, next);
+    }
+  };
+
+  useEffect(() => {
+    if (!session || !voiceOutputEnabled) return;
+    if (["COMPLETED", "REWARD_CLAIMED", "INTAKE_SYNCED"].includes(session.state)) {
+      stopMascotSpeech();
+      return;
+    }
+    const msg = session.spot_survey?.last_mascot_message || "";
+    if (!msg || lastAutoSpokenMsgRef.current === msg) return;
+    lastAutoSpokenMsgRef.current = msg;
+    void speakMascotMessage(session.session_id, msg);
+  }, [session?.session_id, session?.spot_survey?.last_mascot_message, session?.state, voiceOutputEnabled]);
 
   const currentCampaign =
     campaigns.find((c) => c.public_slug === selectedSlug || c.campaign_id === selectedSlug) ||
     campaigns[0];
 
   const handleConsentAndProceed = async () => {
+    if (voiceOutputEnabled) unlockAudioForMobile();
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -802,6 +1070,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
 
   const handleResume = async () => {
     if (!savedResumeToken) return;
+    if (voiceOutputEnabled) unlockAudioForMobile();
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -822,6 +1091,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
 
   const handleProfileSubmit = async () => {
     if (!session) return;
+    if (voiceOutputEnabled) unlockAudioForMobile();
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -1106,7 +1376,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         testerName={testerName}
         onChangeTesterName={setTesterName}
         voiceOutputEnabled={voiceOutputEnabled}
-        onToggleVoiceOutput={setVoiceOutputEnabled}
+        onToggleVoiceOutput={toggleVoiceOutput}
         onBack={() => {
           setErrorMsg(null);
           setPreScreen("TOP");
@@ -1391,10 +1661,28 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
             <button
               type="button"
               className={`read-aloud-action-btn ${voiceOutputEnabled ? "turn-off" : "turn-on"}`}
-              onClick={() => setVoiceOutputEnabled(!voiceOutputEnabled)}
+              onClick={() => toggleVoiceOutput(!voiceOutputEnabled)}
             >
               {voiceOutputEnabled ? "読み上げ:ON" : "読み上げ:OFF"}
             </button>
+            {voiceOutputEnabled && (
+              <>
+                <button type="button" className="slim-detail-toggle-btn" onClick={cycleVoiceSpeedPreset}>
+                  {voiceSpeedPreset === "slower"
+                    ? "速さ:もっと遅め"
+                    : voiceSpeedPreset === "normal"
+                      ? "速さ:ふつう"
+                      : "速さ:ゆっくり"}
+                </button>
+                <button type="button" className="slim-detail-toggle-btn" onClick={cycleVoicePitchPreset}>
+                  {voicePitchPreset === "piyoko"
+                    ? "声:高め"
+                    : voicePitchPreset === "gentle"
+                      ? "声:優しめ"
+                      : "声:標準"}
+                </button>
+              </>
+            )}
             {onOpenQa && (
               <button type="button" className="slim-detail-toggle-btn" onClick={onOpenQa}>
                 管理
@@ -1449,7 +1737,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         {/* 小梅ちゃん（ペンギン）発問ガイド */}
         <div className="spot-mascot-banner">
           <BirdMascotAvatar
-            mood={busy ? "thinking" : pendingFollowup ? "speaking" : "idle"}
+            mood={busy ? "thinking" : isMascotSpeaking ? "speaking" : pendingFollowup ? "nodding" : "idle"}
             size={56}
           />
           <div className="spot-mascot-bubble">
@@ -1457,6 +1745,22 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
             {activeTheme.sub_hint_ja && (
               <div className="spot-theme-subhint">{activeTheme.sub_hint_ja}</div>
             )}
+            <div style={{ marginTop: 6 }}>
+              <button
+                type="button"
+                className="subtle-link-btn"
+                onClick={() => {
+                  if (isMascotSpeaking && speakingTextKey === activeTheme.prompt_ja) {
+                    stopMascotSpeech();
+                  } else {
+                    unlockAudioForMobile();
+                    void speakMascotMessage(session.session_id, activeTheme.prompt_ja);
+                  }
+                }}
+              >
+                {isMascotSpeaking && speakingTextKey === activeTheme.prompt_ja ? "⏹ 停止" : "🔈 声で聞く"}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1471,6 +1775,23 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
               <p className="spot-followup-empathy">{pendingFollowup.empathy_text}</p>
             )}
             <p className="spot-followup-question">{pendingFollowup.question_text}</p>
+            <div style={{ marginBottom: 6 }}>
+              <button
+                type="button"
+                className="subtle-link-btn"
+                onClick={() => {
+                  const fullFup = `${pendingFollowup.empathy_text || ""} ${pendingFollowup.question_text}`.trim();
+                  if (isMascotSpeaking && speakingTextKey === fullFup) {
+                    stopMascotSpeech();
+                  } else {
+                    unlockAudioForMobile();
+                    void speakMascotMessage(session.session_id, fullFup);
+                  }
+                }}
+              >
+                {isMascotSpeaking ? "⏹ 停止" : "🔈 追い質問を声で聞く"}
+              </button>
+            </div>
 
             <div className="spot-comment-label-row" style={{ marginBottom: 6 }}>
               <span className="spot-mini-label">お答えを入力（音声・文字どちらもOK）</span>
