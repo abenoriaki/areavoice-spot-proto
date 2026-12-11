@@ -658,6 +658,64 @@ const GiftDeliveryNotes: React.FC = () => (
   </ul>
 );
 
+const TutorialSlides = ({ onFinish }: { onFinish: () => void }) => {
+  const [step, setStep] = React.useState(0);
+
+  const slides = [
+    {
+      title: "📍 地図をタップして追加",
+      desc: "お店や公園など、具体的な場所は地図を直接タップしてピンを立てることができます。",
+      icon: "🗺️"
+    },
+    {
+      title: "☀️☁️☔ 天気でサクッと評価",
+      desc: "その場所の印象を「晴れ・曇り・雨」の3つの天気で簡単に評価してください。ちょっとしたコメントも大歓迎！",
+      icon: "🌤️"
+    },
+    {
+      title: "🎤 音声入力でラクラク",
+      desc: "文字を打つのが面倒な時は、マイクボタンを押して話しかけるだけで自動で文字に変換されます。",
+      icon: "🎙️"
+    }
+  ];
+
+  return (
+    <div className="viewport-screen">
+      <div className="screen-topbar">
+        <span className="screen-brand">Area Voice</span>
+      </div>
+      <div className="tutorial-container" style={{ padding: "40px 20px", textAlign: "center", display: "flex", flexDirection: "column", flex: 1, backgroundColor: "#f9fafb" }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
+          <div style={{ fontSize: "72px", marginBottom: "24px" }}>{slides[step].icon}</div>
+          <h2 style={{ fontSize: "22px", fontWeight: 700, marginBottom: "16px", color: "#333" }}>{slides[step].title}</h2>
+          <p style={{ fontSize: "16px", color: "#666", lineHeight: "1.6", whiteSpace: "pre-wrap" }}>{slides[step].desc}</p>
+        </div>
+        
+        <div className="tutorial-dots" style={{ display: "flex", justifyContent: "center", gap: "8px", marginBottom: "40px" }}>
+          {slides.map((_, i) => (
+            <div key={i} style={{ width: "10px", height: "10px", borderRadius: "5px", backgroundColor: i === step ? "#0066cc" : "#ddd", transition: "background-color 0.3s" }} />
+          ))}
+        </div>
+
+        <div style={{ marginBottom: "20px" }}>
+          <button 
+            type="button"
+            className="btn btn-primary btn-lg" 
+            style={{ width: "100%", padding: "16px", borderRadius: "30px", fontSize: "18px", fontWeight: "bold", boxShadow: "0 4px 12px rgba(0,102,204,0.2)" }}
+            onClick={() => {
+              if (step < slides.length - 1) setStep(step + 1);
+              else onFinish();
+            }}
+          >
+            {step < slides.length - 1 ? "次へ" : "回答をはじめる！"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+
 export const RespondentApp: React.FC<RespondentAppProps> = ({
   initialCampaignSlug,
   forceEmployeeSim,
@@ -2007,59 +2065,3 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
 
 
 
-const TutorialSlides = ({ onFinish }: { onFinish: () => void }) => {
-  const [step, setStep] = React.useState(0);
-
-  const slides = [
-    {
-      title: "📍 地図をタップして追加",
-      desc: "お店や公園など、具体的な場所は地図を直接タップしてピンを立てることができます。",
-      icon: "🗺️"
-    },
-    {
-      title: "☀️☁️☔ 天気でサクッと評価",
-      desc: "その場所の印象を「晴れ・曇り・雨」の3つの天気で簡単に評価してください。ちょっとしたコメントも大歓迎！",
-      icon: "🌤️"
-    },
-    {
-      title: "🎤 音声入力でラクラク",
-      desc: "文字を打つのが面倒な時は、マイクボタンを押して話しかけるだけで自動で文字に変換されます。",
-      icon: "🎙️"
-    }
-  ];
-
-  return (
-    <div className="viewport-screen">
-      <div className="screen-topbar">
-        <span className="screen-brand">Area Voice</span>
-      </div>
-      <div className="tutorial-container" style={{ padding: "40px 20px", textAlign: "center", display: "flex", flexDirection: "column", flex: 1, backgroundColor: "#f9fafb" }}>
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
-          <div style={{ fontSize: "72px", marginBottom: "24px" }}>{slides[step].icon}</div>
-          <h2 style={{ fontSize: "22px", fontWeight: 700, marginBottom: "16px", color: "#333" }}>{slides[step].title}</h2>
-          <p style={{ fontSize: "16px", color: "#666", lineHeight: "1.6", whiteSpace: "pre-wrap" }}>{slides[step].desc}</p>
-        </div>
-        
-        <div className="tutorial-dots" style={{ display: "flex", justifyContent: "center", gap: "8px", marginBottom: "40px" }}>
-          {slides.map((_, i) => (
-            <div key={i} style={{ width: "10px", height: "10px", borderRadius: "5px", backgroundColor: i === step ? "#0066cc" : "#ddd", transition: "background-color 0.3s" }} />
-          ))}
-        </div>
-
-        <div style={{ marginBottom: "20px" }}>
-          <button 
-            type="button"
-            className="btn btn-primary btn-lg" 
-            style={{ width: "100%", padding: "16px", borderRadius: "30px", fontSize: "18px", fontWeight: "bold", boxShadow: "0 4px 12px rgba(0,102,204,0.2)" }}
-            onClick={() => {
-              if (step < slides.length - 1) setStep(step + 1);
-              else onFinish();
-            }}
-          >
-            {step < slides.length - 1 ? "次へ" : "回答をはじめる！"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
