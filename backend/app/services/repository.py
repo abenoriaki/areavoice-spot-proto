@@ -2011,6 +2011,7 @@ class InterviewRepository:
                         mobility_modes = EXCLUDED.mobility_modes,
                         active_time_bands = EXCLUDED.active_time_bands,
                         recruitment_channel = EXCLUDED.recruitment_channel,
+                        has_pets = EXCLUDED.has_pets,
                         updated_at = now()
                     """,
                     (
@@ -2069,6 +2070,7 @@ class InterviewRepository:
                     mobility_modes_json = excluded.mobility_modes_json,
                     active_time_bands_json = excluded.active_time_bands_json,
                     recruitment_channel = excluded.recruitment_channel,
+                    has_pets = excluded.has_pets,
                     updated_at = excluded.updated_at
                 """,
                 (
