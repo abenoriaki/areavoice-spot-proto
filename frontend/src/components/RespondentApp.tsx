@@ -1661,7 +1661,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   // =========================================================================
   // Screen 3.5: 初回チュートリアル（スライド3枚）
   // =========================================================================
-  const shouldShowTutorial = session.state === "IN_PROGRESS" && !tutorialDone && (!session.spot_survey || session.spot_survey.entries.length === 0);
+  const shouldShowTutorial = session.state === "INTERVIEWING" && !tutorialDone && (!session.spot_survey || session.spot_survey.entries.length === 0);
   if (shouldShowTutorial) {
     return <TutorialSlides onFinish={() => setTutorialDone(true)} />;
   }
