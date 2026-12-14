@@ -74,15 +74,6 @@ function doneKeyForSlug(slug: string): string {
   return `${COMPLETED_DEVICE_KEY_PREFIX}${slug}`;
 }
 
-function escapeHtml(raw: string): string {
-  return (raw || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function ensureLeafletLoaded(): Promise<any> {
   if (typeof window !== "undefined" && window.L) {
     return Promise.resolve(window.L);
@@ -163,12 +154,54 @@ function pinStyleForCard(c: SpotDraftCard): { emoji: string; bg: string } {
   return { emoji: "📍", bg: "#dc2626" };
 }
 
+/** 地図上のピン要素：今のテーマは名前付きチップ、ほかのテーマは小さな丸（タップで名前を表示） */
+function buildSpotPinElement(c: SpotDraftCard, compact: boolean): HTMLDivElement {
+  const { emoji, bg } = pinStyleForCard(c);
+  const wrap = document.createElement("div");
+  wrap.className = compact ? "spot-pin-dot-wrap" : "spot-pin-chip-wrap";
+  if (compact) {
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "spot-pin-dot";
+    dot.style.background = bg;
+    dot.setAttribute("aria-label", c.spot_name);
+    const label = document.createElement("div");
+    label.className = "spot-pin-dot-label";
+    label.textContent = `${emoji} ${c.spot_name}`;
+    dot.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const open = wrap.classList.toggle("is-open");
+      if (open) {
+        // ほかに開いている名前は閉じる
+        document.querySelectorAll(".spot-pin-dot-wrap.is-open").forEach((el) => {
+          if (el !== wrap) el.classList.remove("is-open");
+        });
+      }
+    });
+    wrap.append(dot, label);
+    return wrap;
+  }
+  const chip = document.createElement("div");
+  chip.className = "spot-map-pin-chip";
+  chip.style.background = bg;
+  const e1 = document.createElement("span");
+  e1.textContent = emoji;
+  const e2 = document.createElement("span");
+  e2.className = "spot-map-pin-label";
+  e2.textContent = c.spot_name.slice(0, 18);
+  chip.append(e1, e2);
+  wrap.appendChild(chip);
+  return wrap;
+}
+
 let activeRecorderStopFn: (() => void) | null = null;
 
 interface VoiceMicButtonProps {
   sessionId: string;
   labelIdle?: string;
   compact?: boolean;
+  /** 大きな丸いマイク（改定版の回答画面用） */
+  big?: boolean;
   disabled?: boolean;
   onTranscribed: (text: string) => void;
   onError?: (msg: string) => void;
@@ -178,6 +211,7 @@ const VoiceMicButton: React.FC<VoiceMicButtonProps> = ({
   sessionId,
   labelIdle = "音声で入力",
   compact = false,
+  big = false,
   disabled = false,
   onTranscribed,
   onError,
@@ -245,6 +279,33 @@ const VoiceMicButton: React.FC<VoiceMicButtonProps> = ({
     }
   };
 
+  if (big) {
+    return (
+      <div className="mic-big-wrap">
+        <button
+          type="button"
+          disabled={disabled || transcribing}
+          onClick={() => void handleToggle()}
+          className={`mic-big-btn ${recording ? "is-recording" : ""}`}
+          aria-label={recording ? "話し終える" : labelIdle}
+        >
+          {recording ? (
+            <span className="mic-big-stop" />
+          ) : (
+            <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
+              <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="#fff" />
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" stroke="#fff" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+              <path d="M12 18v3.5M8.5 21.5h7" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          )}
+        </button>
+        <div className="mic-big-label">
+          {transcribing ? "文字にしています..." : recording ? "話し終えたらもう一度タップ" : labelIdle}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -266,6 +327,8 @@ interface SpotZoomMapProps {
   centerLng: number;
   defaultZoom: number;
   cards: SpotDraftCard[];
+  /** 今のテーマ。これ以外のテーマのピンは小さな丸で表示し、タップで名前を出す */
+  activeTopicCode?: string;
   pinTargetCard: SpotDraftCard | null;
   directAddMode: boolean;
   expanded: boolean;
@@ -273,6 +336,10 @@ interface SpotZoomMapProps {
   onStartDirectAdd: () => void;
   onCancelMapMode: () => void;
   onMapTap: (lat: number, lng: number) => void;
+  /** 改定版：上部のボタン類を出さず、地図の上に案内ラベルだけを重ねる */
+  hideHeader?: boolean;
+  heightPx?: number;
+  overlayLabel?: string;
 }
 
 const OsmSpotMap: React.FC<SpotZoomMapProps> = ({
@@ -280,6 +347,7 @@ const OsmSpotMap: React.FC<SpotZoomMapProps> = ({
   centerLng,
   defaultZoom,
   cards,
+  activeTopicCode,
   pinTargetCard,
   directAddMode,
   expanded,
@@ -287,6 +355,9 @@ const OsmSpotMap: React.FC<SpotZoomMapProps> = ({
   onStartDirectAdd,
   onCancelMapMode,
   onMapTap,
+  hideHeader = false,
+  heightPx,
+  overlayLabel,
 }) => {
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -369,49 +440,30 @@ const OsmSpotMap: React.FC<SpotZoomMapProps> = ({
     );
 
     pinned.forEach((c) => {
-      const emoji =
-        c.rating === "SUNNY"
-          ? "☀️"
-          : c.rating === "CLOUDY"
-            ? "☁️"
-            : c.rating === "RAINY"
-              ? "☔"
-              : "📍";
-      const bg =
-        c.rating === "SUNNY"
-          ? "#16a34a"
-          : c.rating === "CLOUDY"
-            ? "#d97706"
-            : c.rating === "RAINY"
-              ? "#2563eb"
-              : "#dc2626";
-      const safeName = escapeHtml(c.spot_name.slice(0, 18));
+      const compact = Boolean(activeTopicCode) && c.topic_code !== activeTopicCode;
+      const el = buildSpotPinElement(c, compact);
       const icon = L.divIcon({
         className: "spot-custom-div-icon",
-        html: `<div class="spot-map-pin-chip" style="background:${bg}"><span>${emoji}</span><span class="spot-map-pin-label">${safeName}</span></div>`,
-        iconSize: [120, 30],
-        iconAnchor: [16, 28],
+        html: el,
+        iconSize: compact ? [14, 14] : [120, 30],
+        iconAnchor: compact ? [7, 7] : [16, 28],
       });
-      const marker = L.marker([c.lat, c.lng], { icon });
-      const popupEl = document.createElement("div");
-      popupEl.style.fontSize = "13px";
-      popupEl.style.fontWeight = "600";
-      popupEl.textContent = `${emoji} ${c.spot_name}`;
-      marker.bindPopup(popupEl);
+      const marker = L.marker([c.lat, c.lng], { icon, zIndexOffset: compact ? 0 : 1000 });
       marker.addTo(layer);
     });
 
-    if (pinned.length > 0 && !isTapActive) {
-      const latest = pinned[0];
+    const currentPins = activeTopicCode ? pinned.filter((c) => c.topic_code === activeTopicCode) : pinned;
+    if (currentPins.length > 0 && !isTapActive) {
+      const latest = currentPins[0];
       if (latest.lat && latest.lng) {
         map.panTo([latest.lat, latest.lng], { animate: true });
       }
     }
-  }, [cards, isTapActive]);
+  }, [cards, isTapActive, activeTopicCode]);
 
   return (
-    <div className={`spot-map-card ${isTapActive ? "is-tap-mode" : ""}`}>
-      {pinTargetCard ? (
+    <div className={`spot-map-card ${isTapActive ? "is-tap-mode" : ""} ${hideHeader ? "is-bare" : ""}`}>
+      {hideHeader ? null : pinTargetCard ? (
         <div className="spot-map-tap-banner">
           <span>
             👆 地図上の<strong>「{pinTargetCard.spot_name}」</strong>のあたりをタップしてピンを立ててください
@@ -440,10 +492,11 @@ const OsmSpotMap: React.FC<SpotZoomMapProps> = ({
           </div>
         </div>
       )}
+      {overlayLabel && <div className="spot-map-overlay-label">{overlayLabel}</div>}
       <div
         ref={mapDivRef}
         className="spot-leaflet-box"
-        style={{ height: expanded ? 350 : 235 }}
+        style={{ height: heightPx ?? (expanded ? 350 : 235) }}
       />
     </div>
   );
@@ -502,6 +555,7 @@ const GoogleSpotMap: React.FC<SpotZoomMapProps & { apiKey: string; onUnavailable
   centerLng,
   defaultZoom,
   cards,
+  activeTopicCode,
   pinTargetCard,
   directAddMode,
   expanded,
@@ -509,6 +563,9 @@ const GoogleSpotMap: React.FC<SpotZoomMapProps & { apiKey: string; onUnavailable
   onStartDirectAdd,
   onCancelMapMode,
   onMapTap,
+  hideHeader = false,
+  heightPx,
+  overlayLabel,
 }) => {
   const mapDivRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<any>(null);
@@ -574,10 +631,12 @@ const GoogleSpotMap: React.FC<SpotZoomMapProps & { apiKey: string; onUnavailable
     class ChipOverlay extends google.maps.OverlayView {
       private el: HTMLDivElement;
       private pos: any;
-      constructor(pos: any, el: HTMLDivElement) {
+      private compact: boolean;
+      constructor(pos: any, el: HTMLDivElement, compact: boolean) {
         super();
         this.pos = pos;
         this.el = el;
+        this.compact = compact;
       }
       onAdd() {
         this.getPanes()?.overlayMouseTarget.appendChild(this.el);
@@ -585,35 +644,30 @@ const GoogleSpotMap: React.FC<SpotZoomMapProps & { apiKey: string; onUnavailable
       draw() {
         const pt = this.getProjection()?.fromLatLngToDivPixel(this.pos);
         if (!pt) return;
-        this.el.style.left = `${pt.x - 16}px`;
-        this.el.style.top = `${pt.y - 28}px`;
+        this.el.style.left = `${pt.x - (this.compact ? 7 : 16)}px`;
+        this.el.style.top = `${pt.y - (this.compact ? 7 : 28)}px`;
+        this.el.style.zIndex = this.compact ? "1" : "10";
       }
       onRemove() {
         this.el.remove();
       }
     }
     pinned.forEach((c) => {
-      const { emoji, bg } = pinStyleForCard(c);
+      const compact = Boolean(activeTopicCode) && c.topic_code !== activeTopicCode;
       const wrap = document.createElement("div");
-      wrap.className = "spot-gmap-chip-wrap";
-      const chip = document.createElement("div");
-      chip.className = "spot-map-pin-chip";
-      chip.style.background = bg;
-      const e1 = document.createElement("span");
-      e1.textContent = emoji;
-      const e2 = document.createElement("span");
-      e2.className = "spot-map-pin-label";
-      e2.textContent = c.spot_name.slice(0, 18);
-      chip.append(e1, e2);
-      wrap.appendChild(chip);
-      const ov = new ChipOverlay(new google.maps.LatLng(c.lat, c.lng), wrap);
+      wrap.className = compact ? "spot-gmap-dot-anchor" : "spot-gmap-chip-wrap";
+      wrap.appendChild(buildSpotPinElement(c, compact));
+      // 丸のタップで地図のクリック（ピン追加）が起きないようにする
+      if (compact) google.maps.OverlayView.preventMapHitsAndGesturesFrom(wrap);
+      const ov = new ChipOverlay(new google.maps.LatLng(c.lat, c.lng), wrap, compact);
       ov.setMap(map);
       overlaysRef.current.push(ov);
     });
-    if (pinned.length > 0 && !isTapActive && pinned[0].lat && pinned[0].lng) {
-      map.panTo({ lat: pinned[0].lat, lng: pinned[0].lng });
+    const currentPins = activeTopicCode ? pinned.filter((c) => c.topic_code === activeTopicCode) : pinned;
+    if (currentPins.length > 0 && !isTapActive && currentPins[0].lat && currentPins[0].lng) {
+      map.panTo({ lat: currentPins[0].lat, lng: currentPins[0].lng });
     }
-  }, [cards, isTapActive, ready]);
+  }, [cards, isTapActive, ready, activeTopicCode]);
 
   useEffect(() => {
     const google = window.google;
@@ -623,17 +677,20 @@ const GoogleSpotMap: React.FC<SpotZoomMapProps & { apiKey: string; onUnavailable
   }, [expanded]);
 
   return (
-    <div className={`spot-map-card ${isTapActive ? "is-tap-mode" : ""}`}>
-      <SpotMapHeader
-        pinTargetCard={pinTargetCard}
-        directAddMode={directAddMode}
-        expanded={expanded}
-        caption="🗺️ ご近所マップ（見つかった場所は自動でピン／見つからない場所はタップで指定）"
-        onToggleExpand={onToggleExpand}
-        onStartDirectAdd={onStartDirectAdd}
-        onCancelMapMode={onCancelMapMode}
-      />
-      <div ref={mapDivRef} className="spot-leaflet-box" style={{ height: expanded ? 350 : 235 }} />
+    <div className={`spot-map-card ${isTapActive ? "is-tap-mode" : ""} ${hideHeader ? "is-bare" : ""}`}>
+      {!hideHeader && (
+        <SpotMapHeader
+          pinTargetCard={pinTargetCard}
+          directAddMode={directAddMode}
+          expanded={expanded}
+          caption="🗺️ ご近所マップ（見つかった場所は自動でピン／見つからない場所はタップで指定）"
+          onToggleExpand={onToggleExpand}
+          onStartDirectAdd={onStartDirectAdd}
+          onCancelMapMode={onCancelMapMode}
+        />
+      )}
+      {overlayLabel && <div className="spot-map-overlay-label">{overlayLabel}</div>}
+      <div ref={mapDivRef} className="spot-leaflet-box" style={{ height: heightPx ?? (expanded ? 350 : 235) }} />
     </div>
   );
 };
@@ -656,7 +713,7 @@ const SpotZoomMap: React.FC<SpotZoomMapProps> = (props) => {
   if (engine === "loading") {
     return (
       <div className="spot-map-card">
-        <div className="spot-leaflet-box" style={{ height: props.expanded ? 350 : 235 }} />
+        <div className="spot-leaflet-box" style={{ height: props.heightPx ?? (props.expanded ? 350 : 235) }} />
       </div>
     );
   }
@@ -666,12 +723,19 @@ const SpotZoomMap: React.FC<SpotZoomMapProps> = (props) => {
   return <OsmSpotMap {...props} />;
 };
 
-interface SpotCardEditorProps {
+const PLACEHOLDER_MAP_NAME = "地図で指定したスポット（名前を入力してください）";
+
+/** テーマ名から先頭の絵文字アイコンを外す（改定版はタブにアイコンを出さない） */
+function stripLeadingEmoji(label: string): string {
+  return (label || "").replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, "").trim() || label;
+}
+
+interface SpotRatingCardProps {
   sessionId: string;
   card: SpotDraftCard;
   requiresMapPin: boolean;
-  isPinTargetingThis: boolean;
   busy: boolean;
+  nameOverride?: string;
   onStartPinTarget: (cardId: string) => void;
   onSelectCandidate: (card: SpotDraftCard, cand: DisambiguationCandidate) => void;
   onSaveCard: (
@@ -685,245 +749,175 @@ interface SpotCardEditorProps {
   onError: (msg: string) => void;
 }
 
-const SpotCardEditor: React.FC<SpotCardEditorProps> = ({
+/**
+ * 改定版の評価カード。カード内の欄（スポット名／評価の理由）をタップすると、その欄に地色が入り、
+ * 下の大きなマイクの録音先になる。
+ */
+const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
   sessionId,
   card,
   requiresMapPin,
-  isPinTargetingThis,
   busy,
+  nameOverride,
   onStartPinTarget,
   onSelectCandidate,
   onSaveCard,
   onDeleteCard,
   onError,
 }) => {
-  const [spotName, setSpotName] = useState(card.spot_name);
+  const initialName = nameOverride ?? (card.spot_name === PLACEHOLDER_MAP_NAME ? "" : card.spot_name);
+  const [spotName, setSpotName] = useState(initialName);
   const [rating, setRating] = useState<SpotWeatherRating | null>(card.rating || null);
   const [comment, setComment] = useState(card.comment || "");
   const [modality, setModality] = useState<"TEXT" | "VOICE_TRANSCRIBED">("TEXT");
   const [isEditingSaved, setIsEditingSaved] = useState(!card.saved_entry_id);
+  const [micTarget, setMicTarget] = useState<"name" | "comment">("comment");
 
   useEffect(() => {
-    setSpotName(card.spot_name);
+    setSpotName(nameOverride ?? (card.spot_name === PLACEHOLDER_MAP_NAME ? "" : card.spot_name));
     setRating(card.rating || null);
     setComment(card.comment || "");
     setIsEditingSaved(!card.saved_entry_id);
-  }, [card.card_id, card.saved_entry_id, card.spot_name, card.rating, card.comment]);
+  }, [card.card_id, card.saved_entry_id, card.spot_name, card.rating, card.comment, nameOverride]);
 
-  const needsPin =
-    card.entry_kind === "SPOT_EVAL" &&
-    requiresMapPin &&
-    (typeof card.lat !== "number" || typeof card.lng !== "number");
   const isItemCard = card.entry_kind === "ITEM_EVAL";
   const requiresWeather = card.requires_weather_rating !== false;
+  const needsPin =
+    !isItemCard && requiresMapPin && (typeof card.lat !== "number" || typeof card.lng !== "number");
   // 自由回答（天気評価なし）は 2pt、スポット評価は 1pt（バックエンドの SPOT_ITEM_EVAL_POINTS と合わせる）
   const cardPoints = isItemCard && !requiresWeather ? 2 : 1;
+  const ratingOptions: { key: SpotWeatherRating; icon: string; label: string }[] = [
+    { key: "SUNNY", icon: "☀️", label: "よい・好き" },
+    { key: "CLOUDY", icon: "☁️", label: "ふつう・まあまあ" },
+    { key: "RAINY", icon: "☔", label: "だめ・ビミョー" },
+  ];
 
   if (card.saved_entry_id && !isEditingSaved) {
-    const badge =
-      rating === "SUNNY"
-        ? "☀️ 晴れ（良い・好き）"
-        : rating === "CLOUDY"
-          ? "☁️ 曇り（まあまあ・改善点あり）"
-          : rating === "RAINY"
-            ? "☔ 雨（だめ・要改善）"
-            : "📝 回答済";
+    const chosen = ratingOptions.find((o) => o.key === rating);
     return (
-      <div className="spot-eval-card is-saved">
-        <div className="spot-saved-header">
-          <div>
-            <span className="spot-saved-pt-badge">✓ +{cardPoints}pt 獲得済</span>
-            <strong className="spot-saved-title">{card.spot_name}</strong>
+      <div className="rq-card is-saved">
+        <div className="rq-saved-badge">✓ 決定しました（+{cardPoints}pt）</div>
+        <div className="rq-saved-name">{card.spot_name}</div>
+        {chosen && (
+          <div className="rq-saved-rating">
+            {chosen.icon} {chosen.label}
           </div>
-          <button
-            type="button"
-            className="subtle-link-btn"
-            onClick={() => setIsEditingSaved(true)}
-          >
-            編集する
-          </button>
-        </div>
-        <div className="spot-saved-rating-line">{badge}</div>
-        <p className="spot-saved-comment">{card.comment}</p>
+        )}
+        <p className="rq-saved-comment">{card.comment}</p>
+        <button type="button" className="subtle-link-btn" onClick={() => setIsEditingSaved(true)}>
+          内容を直す
+        </button>
       </div>
     );
   }
 
-  return (
-    <div
-      className={`spot-eval-card ${needsPin ? "is-flagged-unpinned" : ""} ${
-        isPinTargetingThis ? "is-targeting" : ""
-      }`}
-    >
-      <div className="spot-card-toprow">
-        {isItemCard ? (
-          <div>
-            <div className="spot-item-title">{card.spot_name}</div>
-            {card.subtitle && <div className="spot-item-sub">{card.subtitle}</div>}
-          </div>
-        ) : (
-          <div style={{ flex: 1 }}>
-            <label className="spot-mini-label">
-              {needsPin ? "🚩 スポット名（確認・修正できます）" : "📍 スポット名"}
-            </label>
-            <input
-              type="text"
-              className="text-input compact-input"
-              value={spotName}
-              onChange={(e) => setSpotName(e.target.value)}
-              placeholder="お店・公園・通りの名前を入力"
-            />
-          </div>
-        )}
+  const micValue = micTarget === "name" && !isItemCard ? spotName : comment;
 
+  return (
+    <div className={`rq-card ${needsPin ? "is-unpinned" : ""}`}>
+      <div className="rq-card-top">
+        <span className="rq-field-label">{isItemCard ? "質問" : "スポット名"}</span>
         {!isItemCard && !card.saved_entry_id && (
-          <button
-            type="button"
-            className="subtle-link-btn"
-            style={{ marginLeft: 8 }}
-            onClick={() => onDeleteCard(card.card_id)}
-          >
-            ✕ 削除
+          <button type="button" className="rq-delete-btn" onClick={() => onDeleteCard(card.card_id)}>
+            × 削除
           </button>
         )}
       </div>
 
-      {/* 複数店舗の候補選択 または 辞書外フラグの場所指定ボタン */}
-      {!isItemCard && card.candidates && card.candidates.length > 0 && needsPin && (
-        <div className="spot-candidates-box">
-          <div className="spot-candidates-caption">
-            📍 どちらの店舗ですか？（タップで地図に赤ピンが立ちます）
-          </div>
-          <div className="chip-group-compact">
-            {card.candidates.map((cand) => (
+      {isItemCard ? (
+        <div className="rq-item-title">{card.spot_name}</div>
+      ) : (
+        <input
+          type="text"
+          className={`rq-name-input ${micTarget === "name" ? "is-mic-target" : ""}`}
+          value={spotName}
+          placeholder="お店・場所の名前"
+          onFocus={() => setMicTarget("name")}
+          onChange={(e) => setSpotName(e.target.value)}
+        />
+      )}
+
+      {/* 同じ名前の店舗が複数ある／場所が分からない場合 */}
+      {needsPin && card.candidates && card.candidates.length > 0 && (
+        <div className="rq-candidates">
+          <div className="rq-candidates-caption">どちらの場所ですか？</div>
+          {card.candidates.map((cand) => (
+            <button
+              key={cand.place_id}
+              type="button"
+              className="rq-candidate-btn"
+              onClick={() => onSelectCandidate(card, cand)}
+            >
+              <strong>{cand.name}</strong>
+              {cand.location_hint ? <span>{cand.location_hint}</span> : null}
+            </button>
+          ))}
+          <button type="button" className="rq-candidate-btn is-map" onClick={() => onStartPinTarget(card.card_id)}>
+            リストにない（地図で指定する）
+          </button>
+        </div>
+      )}
+      {needsPin && (!card.candidates || card.candidates.length === 0) && (
+        <div className="rq-unpinned-alert">
+          <span>場所が見つかりませんでした。地図で場所を教えてください。</span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => onStartPinTarget(card.card_id)}>
+            地図で指定する
+          </button>
+        </div>
+      )}
+
+      {requiresWeather && (
+        <>
+          <div className="rq-rating-caption">評価を選んでください</div>
+          <div className="rq-rating-row" role="radiogroup" aria-label="評価">
+            {ratingOptions.map((o) => (
               <button
-                key={cand.place_id}
+                key={o.key}
                 type="button"
-                className="chip chip-compact"
-                onClick={() => onSelectCandidate(card, cand)}
+                role="radio"
+                aria-checked={rating === o.key}
+                className={`rq-rating-btn ${o.key.toLowerCase()} ${rating === o.key ? "selected" : ""}`}
+                onClick={() => setRating(o.key)}
               >
-                {cand.name}
-                {cand.location_hint ? `（${cand.location_hint}）` : ""}
+                <span className="rq-rating-icon">{o.icon}</span>
+                <span className="rq-rating-label">{o.label}</span>
               </button>
             ))}
-            <button
-              type="button"
-              className="chip chip-compact"
-              onClick={() => onStartPinTarget(card.card_id)}
-            >
-              🗺️ リストにない（地図をタップ）
-            </button>
           </div>
-        </div>
+        </>
       )}
 
-      {!isItemCard && needsPin && (!card.candidates || card.candidates.length === 0) && (
-        <div className="spot-unpinned-alert">
-          <span>🚩 地域辞書で場所が特定できませんでした。地図で場所をタップしてください。</span>
-          <button
-            type="button"
-            className="btn btn-outline btn-sm"
-            onClick={() => onStartPinTarget(card.card_id)}
-          >
-            {isPinTargetingThis ? "👆 上の地図をタップ待ち..." : "🗺️ 地図で場所を指定する"}
-          </button>
-        </div>
-      )}
+      <div className="rq-field-label rq-reason-label">{requiresWeather ? "評価の理由" : "ご回答"}</div>
+      <textarea
+        className={`rq-reason-input ${micTarget === "comment" || isItemCard ? "is-mic-target" : ""}`}
+        rows={requiresWeather ? 4 : 6}
+        placeholder={card.placeholder || "良いところ・気になるところを、思いつくまま教えてください"}
+        value={comment}
+        onFocus={() => setMicTarget("comment")}
+        onChange={(e) => setComment(e.target.value)}
+      />
 
-      {!isItemCard && !needsPin && typeof card.lat === "number" && (
-        <div className="spot-pinned-ok-row">
-          <span>📍 地図ピン確定済み</span>
-          <button
-            type="button"
-            className="subtle-link-btn"
-            onClick={() => onStartPinTarget(card.card_id)}
-          >
-            ピンの位置を直す
-          </button>
-        </div>
-      )}
-
-      {/* 3段階 天気マーク評価ボタン */}
-      {requiresWeather && (
-        <div className="weather-rating-block">
-          <div className="spot-mini-label">評価を選んでください</div>
-          <div className="weather-btn-grid">
-            <button
-              type="button"
-              className={`weather-choice-btn sunny ${rating === "SUNNY" ? "selected" : ""}`}
-              onClick={() => setRating("SUNNY")}
-            >
-              <span className="weather-icon">☀️</span>
-              <span className="weather-main">晴れ</span>
-              <span className="weather-sub">良い・好き</span>
-            </button>
-            <button
-              type="button"
-              className={`weather-choice-btn cloudy ${rating === "CLOUDY" ? "selected" : ""}`}
-              onClick={() => setRating("CLOUDY")}
-            >
-              <span className="weather-icon">☁️</span>
-              <span className="weather-main">曇り</span>
-              <span className="weather-sub">まあまあ・微妙・改善点あり</span>
-            </button>
-            <button
-              type="button"
-              className={`weather-choice-btn rainy ${rating === "RAINY" ? "selected" : ""}`}
-              onClick={() => setRating("RAINY")}
-            >
-              <span className="weather-icon">☔</span>
-              <span className="weather-main">雨</span>
-              <span className="weather-sub">だめ・行きたくない</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 大きめの評価理由・コメント入力欄 ＋ 音声入力 */}
-      <div className="spot-comment-block">
-        <div className="spot-comment-label-row">
-          <label className="spot-mini-label">
-            {requiresWeather
-              ? "評価の理由・コメント（具体的に教えてください）"
-              : "ご回答（思いつくまま自由にお書きください）"}
-          </label>
-          <VoiceMicButton
-            sessionId={sessionId}
-            labelIdle={requiresWeather ? "声で理由を入れる" : "声で答える"}
-            compact
-            disabled={busy}
-            onError={onError}
-            onTranscribed={(txt) => {
-              setModality("VOICE_TRANSCRIBED");
-              setComment((prev) => (prev ? `${prev} ${txt}` : txt));
-            }}
-          />
-        </div>
-        <textarea
-          className="spot-comment-textarea"
-          rows={requiresWeather ? 3 : 5}
-          placeholder={
-            card.placeholder ||
-            "どんなところが良いか、または微妙・改善してほしい理由を教えてください"
-          }
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-        />
-      </div>
+      <VoiceMicButton
+        sessionId={sessionId}
+        big
+        labelIdle={micValue.trim() ? "録音をやり直す / 文字修正" : micTarget === "name" && !isItemCard ? "タップして名前を話す" : "タップして話す"}
+        disabled={busy}
+        onError={onError}
+        onTranscribed={(txt) => {
+          setModality("VOICE_TRANSCRIBED");
+          if (micTarget === "name" && !isItemCard) setSpotName(txt);
+          else setComment(txt);
+        }}
+      />
 
       <button
         type="button"
-        className="btn btn-primary btn-wide-cta"
-        disabled={busy}
-        onClick={() => onSaveCard(card, spotName, rating, comment, modality)}
+        className="rq-decide-btn"
+        disabled={busy || needsPin}
+        onClick={() => onSaveCard(card, spotName || card.spot_name, rating, comment, modality)}
       >
-        {busy
-          ? "保存しています..."
-          : card.saved_entry_id
-            ? "変更を保存する"
-            : requiresWeather
-              ? `この評価を保存する（+${cardPoints}ポイント！）`
-              : `この回答を保存する（+${cardPoints}ポイント！）`}
+        <span>{busy ? "保存しています..." : card.saved_entry_id ? "変更を保存" : requiresWeather ? "この評価で決定" : "この回答で決定"}</span>
+        {!card.saved_entry_id && <small>{cardPoints}pt</small>}
       </button>
     </div>
   );
@@ -1117,7 +1111,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
       return true;
     }
   });
-  const [voicePitchPreset, setVoicePitchPreset] = useState<MascotPitchPreset>(() => {
+  const [voicePitchPreset] = useState<MascotPitchPreset>(() => {
     try {
       const saved = window.localStorage.getItem(VOICE_PITCH_STORAGE_KEY);
       if (saved === "kotori" || saved === "piyoko" || saved === "gentle") return saved;
@@ -1126,7 +1120,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
       return "kotori";
     }
   });
-  const [voiceSpeedPreset, setVoiceSpeedPreset] = useState<MascotSpeedPreset>(() => {
+  const [voiceSpeedPreset] = useState<MascotSpeedPreset>(() => {
     try {
       const saved = window.localStorage.getItem(VOICE_SPEED_STORAGE_KEY);
       if (saved === "slow" || saved === "slower" || saved === "normal") return saved;
@@ -1173,11 +1167,13 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   const [batchInput, setBatchInput] = useState<string>("");
   const [batchModality, setBatchModality] = useState<"TEXT" | "VOICE_TRANSCRIBED">("TEXT");
   const [pinTargetCardId, setPinTargetCardId] = useState<string | null>(null);
-  const [directMapAddMode, setDirectMapAddMode] = useState<boolean>(false);
-  const [mapExpanded, setMapExpanded] = useState<boolean>(false);
   const [followupDraft, setFollowupDraft] = useState<string>("");
   const [followupModality, setFollowupModality] = useState<"TEXT" | "VOICE_TRANSCRIBED">("TEXT");
-  const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  // 改定版の画面状態：入力（名称で探す／地図から探す）→ 評価カード
+  const [questionStage, setQuestionStage] = useState<"input" | "cards">("input");
+  const [inputTab, setInputTab] = useState<"name" | "map">("name");
+  const [pinNames, setPinNames] = useState<Record<string, string>>({});
+  const [exitDialog, setExitDialog] = useState<"pause" | "quit" | null>(null);
 
   // 完了・謝礼申請フォーム
   const [rewardEmail, setRewardEmail] = useState<string>("");
@@ -1198,31 +1194,17 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
       });
   }, []);
 
-  // 未ピン指定のスポットカードが新しく追加されたら、自動的にそのカードを地図タップ対象にする
+  // テーマが変わったら、未決定のカードがあれば評価カード画面、無ければ入力画面から始める
   useEffect(() => {
     const sp = session?.spot_survey;
     if (!sp) return;
-    const activeTheme = sp.themes.find((t) => t.topic_code === sp.active_topic_code);
-    if (!activeTheme || !activeTheme.requires_map_pin) {
-      setPinTargetCardId(null);
-      return;
-    }
-    const unpinned = sp.draft_cards.find(
-      (c) =>
-        c.topic_code === sp.active_topic_code &&
-        c.entry_kind === "SPOT_EVAL" &&
-        c.match_status === "NEEDS_PIN" &&
-        (typeof c.lat !== "number" || typeof c.lng !== "number"),
+    const hasOpenCards = sp.draft_cards.some(
+      (c) => c.topic_code === sp.active_topic_code && c.entry_kind === "SPOT_EVAL" && !c.saved_entry_id,
     );
-    if (unpinned) {
-      setPinTargetCardId(unpinned.card_id);
-    } else if (pinTargetCardId) {
-      const stillExists = sp.draft_cards.find(
-        (c) => c.card_id === pinTargetCardId && (typeof c.lat !== "number" || typeof c.lng !== "number"),
-      );
-      if (!stillExists) setPinTargetCardId(null);
-    }
-  }, [session?.spot_survey?.draft_cards, session?.spot_survey?.active_topic_code]);
+    setQuestionStage(hasOpenCards ? "cards" : "input");
+    setInputTab("name");
+    setPinTargetCardId(null);
+  }, [session?.session_id, session?.spot_survey?.active_topic_code]);
 
   // AI追い質問が発生したら追い質問カードへスムーズにスクロール
   useEffect(() => {
@@ -1416,36 +1398,6 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
     }
   };
 
-  const cycleVoicePitchPreset = () => {
-    const order: MascotPitchPreset[] = ["kotori", "piyoko", "gentle"];
-    const next = order[(order.indexOf(voicePitchPreset) + 1) % order.length];
-    setVoicePitchPreset(next);
-    try {
-      window.localStorage.setItem(VOICE_PITCH_STORAGE_KEY, next);
-    } catch {
-      // Ignore
-    }
-    if (session?.spot_survey?.last_mascot_message && voiceOutputEnabled) {
-      unlockAudioForMobile();
-      void speakMascotMessage(session.session_id, session.spot_survey.last_mascot_message, next, voiceSpeedPreset);
-    }
-  };
-
-  const cycleVoiceSpeedPreset = () => {
-    const order: MascotSpeedPreset[] = ["slow", "slower", "normal"];
-    const next = order[(order.indexOf(voiceSpeedPreset) + 1) % order.length];
-    setVoiceSpeedPreset(next);
-    try {
-      window.localStorage.setItem(VOICE_SPEED_STORAGE_KEY, next);
-    } catch {
-      // Ignore
-    }
-    if (session?.spot_survey?.last_mascot_message && voiceOutputEnabled) {
-      unlockAudioForMobile();
-      void speakMascotMessage(session.session_id, session.spot_survey.last_mascot_message, voicePitchPreset, next);
-    }
-  };
-
   useEffect(() => {
     if (!session || !voiceOutputEnabled) return;
     if (["COMPLETED", "REWARD_CLAIMED", "INTAKE_SYNCED"].includes(session.state)) {
@@ -1560,10 +1512,13 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
     }
   };
 
-  const handleBatchAddSpots = async (overrideText?: string, overrideModality?: "TEXT" | "VOICE_TRANSCRIBED") => {
-    if (!session || !session.spot_survey) return;
+  const handleBatchAddSpots = async (
+    overrideText?: string,
+    overrideModality?: "TEXT" | "VOICE_TRANSCRIBED",
+  ): Promise<boolean> => {
+    if (!session || !session.spot_survey) return false;
     const raw = (overrideText ?? batchInput).trim();
-    if (!raw) return;
+    if (!raw) return false;
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -1575,8 +1530,10 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
       setSession(view);
       setBatchInput("");
       setBatchModality("TEXT");
+      return true;
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "スポットの追加に失敗しました。");
+      return false;
     } finally {
       setBusy(false);
     }
@@ -1588,6 +1545,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
     setErrorMsg(null);
     try {
       if (pinTargetCardId) {
+        // 評価カードから「地図で指定する」を選んだ場合：場所を決めたらカード画面に戻る
         const view = await interviewApi.spotAssignPin(session.session_id, {
           card_id: pinTargetCardId,
           lat,
@@ -1595,14 +1553,14 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         });
         setSession(view);
         setPinTargetCardId(null);
-      } else if (directMapAddMode) {
+        setQuestionStage("cards");
+      } else {
         const view = await interviewApi.spotMapTapAdd(session.session_id, {
           topic_code: session.spot_survey.active_topic_code,
           lat,
           lng,
         });
         setSession(view);
-        setDirectMapAddMode(false);
       }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "地図ピンの設定に失敗しました。");
@@ -1709,7 +1667,6 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
       const view = await interviewApi.spotSelectTheme(session.session_id, topicCode);
       setSession(view);
       setPinTargetCardId(null);
-      setDirectMapAddMode(false);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "テーマの切り替えに失敗しました。");
@@ -2044,15 +2001,16 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   }
 
   // =========================================================================
-  // Screen 4: メイン画面（地図スポット特定 × ☀️☁️☔評価 × 1ポイントAI追い質問）
+  // Screen 4: 質問画面（改定版 UI 2026-12-14）
+  //   入力（名称で探す／地図から探す）→ 評価カード（横スワイプ）→ スポットを追加する
   // =========================================================================
   const sp = session.spot_survey;
   const themes: SpotThemeSpec[] = sp?.themes || [];
   const activeTheme =
     themes.find((t) => t.topic_code === sp?.active_topic_code) ||
     themes[0] || {
-      topic_code: "SHOPPING_ERRANDS",
-      short_label: "🛒 お買い物",
+      topic_code: "SHOPPING_EVERYDAY",
+      short_label: "お買い物",
       title: "お買い物",
       mode: "MAP_SPOTS",
       prompt_ja: "ご近所のお店を教えてください",
@@ -2066,373 +2024,482 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   const nextTheme = themes[activeThemeIdx + 1] || null;
 
   const earnedPts = sp?.earned_points ?? 0;
-  const targetPts = sp?.target_points ?? 18;
   const minPts = sp?.min_complete_points ?? 30;
-  const pct = Math.min(100, Math.round((earnedPts / Math.max(1, targetPts)) * 100));
+  const barMax = Math.max(minPts, 30);
+  const pct = Math.min(100, Math.round((earnedPts / barMax) * 100));
   const canComplete = earnedPts >= minPts || (session.is_employee_simulation && earnedPts >= 1);
+  const isMapTheme = activeTheme.mode !== "ITEM_CARDS";
 
-  const activeDraftCards = (sp?.draft_cards || []).filter(
-    (c) => c.topic_code === activeTheme.topic_code,
+  const activeDraftCards = (sp?.draft_cards || []).filter((c) => c.topic_code === activeTheme.topic_code);
+  // 評価カードは「未決定（入力した順）→ 決定済み」の順に並べる
+  const openCards = activeDraftCards.filter((c) => !c.saved_entry_id);
+  const savedCards = activeDraftCards.filter((c) => c.saved_entry_id);
+  const carouselCards = isMapTheme ? [...openCards, ...savedCards] : activeDraftCards;
+  const pinRows = openCards.filter(
+    (c) => c.entry_kind === "SPOT_EVAL" && typeof c.lat === "number" && typeof c.lng === "number",
   );
-  const pinTargetCard =
-    (sp?.draft_cards || []).find((c) => c.card_id === pinTargetCardId) || null;
+  const pinTargetCard = (sp?.draft_cards || []).find((c) => c.card_id === pinTargetCardId) || null;
   const pendingFollowup = sp?.pending_followup || null;
-  const showMapSection = activeTheme.mode === "MAP_SPOTS" || activeTheme.mode === "HYBRID";
+  const themeAllDone = carouselCards.length > 0 && carouselCards.every((c) => c.saved_entry_id);
+
+  const replayQuestion = () => {
+    if (isMascotSpeaking && speakingTextKey === activeTheme.prompt_ja) {
+      stopMascotSpeech();
+    } else {
+      unlockAudioForMobile();
+      void speakMascotMessage(session.session_id, activeTheme.prompt_ja);
+    }
+  };
+
+  const leaveToTop = (forgetResume: boolean) => {
+    stopMascotSpeech();
+    if (forgetResume) {
+      try {
+        window.localStorage.removeItem(storageKeyForSlug(selectedSlug));
+      } catch {
+        // Ignore
+      }
+      setSavedResumeToken(null);
+    }
+    setExitDialog(null);
+    setSession(null);
+    setPreScreen("TOP");
+  };
+
+  const renderCards = () => (
+    <div className="rq-carousel" aria-label="評価カード（横にスワイプできます）">
+      {carouselCards.map((card, idx) => (
+        <div key={card.card_id} className="rq-carousel-item">
+          <div className="rq-carousel-count">
+            {idx + 1} / {carouselCards.length}
+          </div>
+          <SpotRatingCard
+            sessionId={session.session_id}
+            card={card}
+            requiresMapPin={activeTheme.requires_map_pin}
+            busy={busy}
+            nameOverride={pinNames[card.card_id]}
+            onStartPinTarget={(cid) => {
+              setPinTargetCardId(cid);
+              setInputTab("map");
+              setQuestionStage("input");
+            }}
+            onSelectCandidate={(c, cand) => void handleSelectCandidate(c, cand)}
+            onSaveCard={(c, sName, r, cm, mod) => void handleSaveCard(c, sName, r, cm, mod)}
+            onDeleteCard={(cid) => void handleDeleteCard(cid)}
+            onError={setErrorMsg}
+          />
+        </div>
+      ))}
+    </div>
+  );
 
   return (
-    <div className="viewport-screen spot-main-screen">
-      {/* 1. 上部ポイント進捗ヘッダー */}
-      <div className="interview-topbar spot-sticky-header">
-        <div className="slim-header-row">
-          <div className="slim-header-left">
-            <span className="slim-step-count">
-              {activeThemeIdx + 1}/{Math.max(1, themes.length)}
-            </span>
-            <span className="slim-chapter-title">{activeTheme.short_label}</span>
-            <span className={`slim-reward-pill ${earnedPts >= minPts ? "cleared" : ""}`}>
-              {earnedPts >= minPts ? `✓ ${earnedPts}pt 達成！` : `🎯 ${earnedPts}/${targetPts} pt`}
-            </span>
-          </div>
-
-          <div className="slim-header-actions">
-            {earnedPts > 0 && (
-              <button
-                type="button"
-                className="slim-detail-toggle-btn"
-                onClick={() => setHistoryOpen(true)}
-              >
-                履歴({earnedPts})
-              </button>
-            )}
-            <button
-              type="button"
-              className={`read-aloud-action-btn ${voiceOutputEnabled ? "turn-off" : "turn-on"}`}
-              onClick={() => toggleVoiceOutput(!voiceOutputEnabled)}
-            >
-              {voiceOutputEnabled ? "読み上げ:ON" : "読み上げ:OFF"}
-            </button>
-            {voiceOutputEnabled && (
-              <>
-                <button type="button" className="slim-detail-toggle-btn" onClick={cycleVoiceSpeedPreset}>
-                  {voiceSpeedPreset === "slower"
-                    ? "速さ:もっと遅め"
-                    : voiceSpeedPreset === "normal"
-                      ? "速さ:ふつう"
-                      : "速さ:ゆっくり"}
-                </button>
-                <button type="button" className="slim-detail-toggle-btn" onClick={cycleVoicePitchPreset}>
-                  {voicePitchPreset === "piyoko"
-                    ? "声:高め"
-                    : voicePitchPreset === "gentle"
-                      ? "声:優しめ"
-                      : "声:標準"}
-                </button>
-              </>
-            )}
-            {onOpenQa && (
-              <button type="button" className="slim-detail-toggle-btn" onClick={onOpenQa}>
-                管理
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* ゴールポイントゲージ */}
-        <div className="spot-goal-bar-wrap">
-          <div className="step-progress-line">
-            <div className="step-progress-fill" style={{ width: `${pct}%` }} />
-          </div>
-          <div className="spot-goal-caption-row">
-            <span>
-              スポット評価 <strong>+1pt</strong> ／ 自由回答 <strong>+2pt</strong> ／ 追い質問 <strong>+1pt</strong>
-            </span>
-            <span>
-              {earnedPts >= minPts
-                ? `謝礼達成済！（目安${targetPts}ptまで追加もOK）`
-                : `あと ${minPts - earnedPts} pt で完了可能（目標 ${targetPts} pt）`}
-            </span>
-          </div>
-        </div>
-
-        {/* 横スクロールテーマ切り替えピル */}
-        <div className="spot-theme-strip" role="tablist" aria-label="質問テーマ一覧">
+    <div className="viewport-screen rq-screen">
+      {/* 上部：質問テーマのタブ（アイコンなし）＋ ポイント獲得インジケーター */}
+      <div className="rq-header">
+        <div className="rq-theme-strip" role="tablist" aria-label="質問一覧">
           {themes.map((th, idx) => {
-            const ptsInTheme = (sp?.entries || []).filter((e) => e.topic_code === th.topic_code).length;
             const isActive = th.topic_code === activeTheme.topic_code;
+            const answered = (sp?.entries || []).some((e) => e.topic_code === th.topic_code);
             return (
               <button
                 key={th.topic_code}
                 type="button"
-                className={`spot-theme-pill ${isActive ? "active" : ""} ${ptsInTheme > 0 ? "has-pts" : ""}`}
+                role="tab"
+                aria-selected={isActive}
+                className={`rq-theme-tab ${isActive ? "active" : ""} ${answered ? "answered" : ""}`}
                 onClick={() => void handleSelectTheme(th.topic_code)}
               >
-                <span>
-                  {idx + 1}. {th.short_label}
-                </span>
-                {ptsInTheme > 0 && <span className="spot-theme-pt-count">+{ptsInTheme}pt</span>}
+                {idx + 1}. {stripLeadingEmoji(th.short_label)}
               </button>
             );
           })}
         </div>
-      </div>
-
-      {/* 2. スクロール可能なメイン作業ステージ */}
-      <div className="spot-scroll-stage">
-        {errorMsg && <div className="error-banner compact-err">{errorMsg}</div>}
-
-        {/* 小梅ちゃん（ペンギン）発問ガイド */}
-        <div className="spot-mascot-banner">
-          <BirdMascotAvatar
-            mood={busy ? "thinking" : isMascotSpeaking ? "speaking" : pendingFollowup ? "nodding" : "idle"}
-            size={56}
-          />
-          <div className="spot-mascot-bubble">
-            <div className="spot-theme-question">{activeTheme.prompt_ja}</div>
-            {activeTheme.sub_hint_ja && (
-              <div className="spot-theme-subhint">{activeTheme.sub_hint_ja}</div>
-            )}
-            <div style={{ marginTop: 6 }}>
-              <button
-                type="button"
-                className="subtle-link-btn"
-                onClick={() => {
-                  if (isMascotSpeaking && speakingTextKey === activeTheme.prompt_ja) {
-                    stopMascotSpeech();
-                  } else {
-                    unlockAudioForMobile();
-                    void speakMascotMessage(session.session_id, activeTheme.prompt_ja);
-                  }
-                }}
-              >
-                {isMascotSpeaking && speakingTextKey === activeTheme.prompt_ja ? "⏹ 停止" : "🔈 声で聞く"}
-              </button>
-            </div>
+        <div className="rq-points">
+          <div className="rq-points-caption">
+            ポイント獲得数 <strong>{earnedPts}pt</strong>
+          </div>
+          <div className="rq-points-scale" aria-hidden="true">
+            <span>0</span>
+            <span>{Math.round(barMax / 3)}</span>
+            <span>{Math.round((barMax * 2) / 3)}</span>
+            <span>{barMax}</span>
+          </div>
+          <div
+            className="rq-points-bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={barMax}
+            aria-valuenow={earnedPts}
+          >
+            <div className="rq-points-fill" style={{ width: `${pct}%` }} />
           </div>
         </div>
+      </div>
 
-        {/* ★ AIからの1ポイント追い質問カード（発生時は最優先で目を引く表示） */}
+      <div className="rq-stage">
+        {errorMsg && <div className="error-banner compact-err">{errorMsg}</div>}
+
+        <div className="rq-tools-row">
+          {onOpenQa && (
+            <button type="button" className="subtle-link-btn" onClick={onOpenQa}>
+              管理
+            </button>
+          )}
+          <button
+            type="button"
+            className={`rq-readaloud-btn ${voiceOutputEnabled ? "on" : "off"}`}
+            onClick={() => toggleVoiceOutput(!voiceOutputEnabled)}
+          >
+            読み上げ：{voiceOutputEnabled ? "ON" : "OFF"}
+          </button>
+        </div>
+
+        {/* 質問の吹き出し（タップでもう一度読み上げ） */}
+        <div className="rq-question">
+          <div className="rq-question-avatar">
+            <BirdMascotAvatar
+              mood={busy ? "thinking" : isMascotSpeaking ? "speaking" : pendingFollowup ? "nodding" : "idle"}
+              size={58}
+            />
+          </div>
+          <button type="button" className="rq-question-bubble" onClick={replayQuestion}>
+            {activeTheme.prompt_ja}
+          </button>
+        </div>
+
+        {/* AIの追い質問（答えると +1pt） */}
         {pendingFollowup && (
-          <div ref={followupCardRef} className="spot-followup-card">
-            <div className="spot-followup-header">
-              <span className="spot-followup-badge">💬 AI追い質問（答えると +1 ポイント！）</span>
-              <span className="spot-followup-target">対象：{pendingFollowup.spot_name}</span>
-            </div>
-            {pendingFollowup.empathy_text && (
-              <p className="spot-followup-empathy">{pendingFollowup.empathy_text}</p>
-            )}
-            <p className="spot-followup-question">{pendingFollowup.question_text}</p>
-            <div style={{ marginBottom: 6 }}>
-              <button
-                type="button"
-                className="subtle-link-btn"
-                onClick={() => {
-                  const fullFup = `${pendingFollowup.empathy_text || ""} ${pendingFollowup.question_text}`.trim();
-                  if (isMascotSpeaking && speakingTextKey === fullFup) {
-                    stopMascotSpeech();
-                  } else {
-                    unlockAudioForMobile();
-                    void speakMascotMessage(session.session_id, fullFup);
-                  }
-                }}
-              >
-                {isMascotSpeaking ? "⏹ 停止" : "🔈 追い質問を声で聞く"}
-              </button>
-            </div>
-
-            <div className="spot-comment-label-row" style={{ marginBottom: 6 }}>
-              <span className="spot-mini-label">お答えを入力（音声・文字どちらもOK）</span>
-              <VoiceMicButton
-                sessionId={session.session_id}
-                labelIdle="音声で答える"
-                compact
-                disabled={busy}
-                onError={setErrorMsg}
-                onTranscribed={(txt) => {
-                  setFollowupModality("VOICE_TRANSCRIBED");
-                  setFollowupDraft((prev) => (prev ? `${prev} ${txt}` : txt));
-                }}
-              />
-            </div>
+          <div ref={followupCardRef} className="rq-followup">
+            <div className="rq-followup-badge">もう少し教えてください（+1pt）</div>
+            <div className="rq-followup-target">{pendingFollowup.spot_name}</div>
+            {pendingFollowup.empathy_text && <p className="rq-followup-empathy">{pendingFollowup.empathy_text}</p>}
+            <p className="rq-followup-question">{pendingFollowup.question_text}</p>
             <textarea
-              className="spot-comment-textarea"
+              className="rq-reason-input is-mic-target"
               rows={3}
-              placeholder="思いつくまま一〜二言でお話しください"
+              placeholder="思いつくまま一〜二言でどうぞ"
               value={followupDraft}
               onChange={(e) => setFollowupDraft(e.target.value)}
             />
-            <div className="spot-followup-actions">
+            <VoiceMicButton
+              sessionId={session.session_id}
+              big
+              labelIdle={followupDraft.trim() ? "録音をやり直す / 文字修正" : "タップして話す"}
+              disabled={busy}
+              onError={setErrorMsg}
+              onTranscribed={(txt) => {
+                setFollowupModality("VOICE_TRANSCRIBED");
+                setFollowupDraft(txt);
+              }}
+            />
+            <div className="rq-followup-actions">
               <button
                 type="button"
-                className="btn btn-primary"
-                style={{ flex: 1 }}
+                className="rq-decide-btn"
                 disabled={busy || !followupDraft.trim()}
                 onClick={() => void handleAnswerFollowup(false)}
               >
-                {busy ? "送信中..." : "追い質問に答える（+1ポイント！）"}
+                <span>{busy ? "送信中..." : "この内容で答える"}</span>
+                <small>1pt</small>
               </button>
               <button
                 type="button"
-                className="btn btn-outline btn-sm"
+                className="subtle-link-btn"
                 disabled={busy}
                 onClick={() => void handleAnswerFollowup(true)}
               >
-                スキップ
+                答えずに次へ
               </button>
             </div>
           </div>
         )}
 
-        {/* 3. 大きめ寄り地図（Zoom 16）＋ まとめてスポット追加ボックス */}
-        {showMapSection && (
+        {!isMapTheme ? (
+          /* 自由回答の質問：回答カードだけを表示 */
           <>
-            <SpotZoomMap
-              centerLat={session.map_center_lat ?? 35.5625}
-              centerLng={session.map_center_lng ?? 139.716}
-              defaultZoom={session.map_default_zoom ?? 16}
-              cards={sp?.draft_cards || []}
-              pinTargetCard={pinTargetCard}
-              directAddMode={directMapAddMode}
-              expanded={mapExpanded}
-              onToggleExpand={() => setMapExpanded((v) => !v)}
-              onStartDirectAdd={() => {
-                setPinTargetCardId(null);
-                setDirectMapAddMode(true);
-              }}
-              onCancelMapMode={() => {
-                setPinTargetCardId(null);
-                setDirectMapAddMode(false);
-              }}
-              onMapTap={(lat, lng) => void handleMapTap(lat, lng)}
-            />
+            {renderCards()}
+            {themeAllDone && nextTheme && !pendingFollowup && (
+              <button
+                type="button"
+                className="rq-primary-btn"
+                disabled={busy}
+                onClick={() => void handleSelectTheme(nextTheme.topic_code)}
+              >
+                次の質問へ →
+              </button>
+            )}
+          </>
+        ) : questionStage === "input" ? (
+          /* 入力画面：名称で探す ／ 地図から探す */
+          <div className="rq-input-panel">
+            <div className="rq-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inputTab === "name"}
+                className={`rq-tab ${inputTab === "name" ? "active" : ""}`}
+                onClick={() => {
+                  setInputTab("name");
+                  setPinTargetCardId(null);
+                }}
+              >
+                名称で探す
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={inputTab === "map"}
+                className={`rq-tab ${inputTab === "map" ? "active" : ""}`}
+                onClick={() => setInputTab("map")}
+              >
+                地図から探す
+              </button>
+            </div>
 
-            <div className="spot-batch-box">
-              <div className="spot-batch-header">
-                <strong>🎤 音声または文字でスポットを追加（複数まとめてOK！）</strong>
+            {inputTab === "name" ? (
+              <div className="rq-tab-body">
+                <div className="rq-input-caption">
+                  スポットを録音登録（複数まとめてOK！）
+                  <small>文字入力でも登録できます</small>
+                </div>
+                <textarea
+                  className="rq-batch-input is-mic-target"
+                  rows={5}
+                  placeholder={activeTheme.input_placeholder || "例：マルエツ蒲田店、ベニースーパー、いなげや"}
+                  value={batchInput}
+                  onChange={(e) => {
+                    setBatchInput(e.target.value);
+                    setBatchModality("TEXT");
+                  }}
+                />
+                <button type="button" className="rq-outline-btn" onClick={() => setInputTab("map")}>
+                  地図から探す
+                </button>
                 <VoiceMicButton
                   sessionId={session.session_id}
-                  labelIdle="音声でまとめて話す"
+                  big
+                  labelIdle={batchInput.trim() ? "録音をやり直す / 文字修正" : "タップして話す"}
                   disabled={busy}
                   onError={setErrorMsg}
                   onTranscribed={(txt) => {
                     setBatchModality("VOICE_TRANSCRIBED");
-                    void handleBatchAddSpots(txt, "VOICE_TRANSCRIBED");
-                  }}
-                />
-              </div>
-              <div className="spot-batch-input-row">
-                <input
-                  type="text"
-                  className="text-input"
-                  placeholder={
-                    activeTheme.input_placeholder ||
-                    "例：ライフとオーケーと近所の〇〇商店（読点や「と」で区切って複数入力可）"
-                  }
-                  value={batchInput}
-                  onChange={(e) => setBatchInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.nativeEvent.isComposing && batchInput.trim()) {
-                      e.preventDefault();
-                      void handleBatchAddSpots();
-                    }
+                    setBatchInput(txt);
                   }}
                 />
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="rq-primary-btn"
                   disabled={busy || !batchInput.trim()}
-                  onClick={() => void handleBatchAddSpots()}
+                  onClick={async () => {
+                    const ok = await handleBatchAddSpots();
+                    if (ok) setQuestionStage("cards");
+                  }}
                 >
-                  追加
+                  {busy ? "登録しています..." : "登録する"}
                 </button>
               </div>
-            </div>
+            ) : (
+              <div className="rq-tab-body is-map">
+                <SpotZoomMap
+                  centerLat={session.map_center_lat ?? 35.5625}
+                  centerLng={session.map_center_lng ?? 139.716}
+                  defaultZoom={session.map_default_zoom ?? 16}
+                  cards={sp?.draft_cards || []}
+                  activeTopicCode={activeTheme.topic_code}
+                  pinTargetCard={pinTargetCard}
+                  directAddMode={!pinTargetCard}
+                  expanded
+                  hideHeader
+                  heightPx={360}
+                  overlayLabel={
+                    pinTargetCard
+                      ? `「${pinNames[pinTargetCard.card_id] || pinTargetCard.spot_name}」の場所をタップ`
+                      : "地図をタップして場所を追加"
+                  }
+                  onToggleExpand={() => {}}
+                  onStartDirectAdd={() => setPinTargetCardId(null)}
+                  onCancelMapMode={() => setPinTargetCardId(null)}
+                  onMapTap={(lat, lng) => void handleMapTap(lat, lng)}
+                />
+                {pinTargetCard ? (
+                  <button type="button" className="rq-outline-btn" onClick={() => {
+                    setPinTargetCardId(null);
+                    setQuestionStage("cards");
+                  }}>
+                    場所の指定をやめてカードに戻る
+                  </button>
+                ) : (
+                  <>
+                    <div className="rq-input-caption">
+                      スポットを録音登録 <small>※文字入力でも登録できます</small>
+                    </div>
+                    {pinRows.length === 0 ? (
+                      <div className="rq-empty-hint">地図をタップすると、ここにピンが追加されます。</div>
+                    ) : (
+                      <div className="rq-pin-list">
+                        {pinRows.map((card, idx) => {
+                          const value =
+                            pinNames[card.card_id] ??
+                            (card.spot_name === PLACEHOLDER_MAP_NAME ? "" : card.spot_name);
+                          return (
+                            <div key={card.card_id} className="rq-pin-row">
+                              <span className="rq-pin-label">ピン{idx + 1}</span>
+                              <div className={`rq-pin-field ${value ? "filled" : ""}`}>
+                                <input
+                                  type="text"
+                                  value={value}
+                                  placeholder="場所の名前（話すか入力）"
+                                  onChange={(e) =>
+                                    setPinNames((prev) => ({ ...prev, [card.card_id]: e.target.value }))
+                                  }
+                                />
+                                <VoiceMicButton
+                                  sessionId={session.session_id}
+                                  compact
+                                  labelIdle="話す"
+                                  disabled={busy}
+                                  onError={setErrorMsg}
+                                  onTranscribed={(txt) =>
+                                    setPinNames((prev) => ({ ...prev, [card.card_id]: txt }))
+                                  }
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className="rq-primary-btn"
+                      disabled={busy || pinRows.length === 0}
+                      onClick={() => setQuestionStage("cards")}
+                    >
+                      登録する
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          /* 評価カード画面 */
+          <>
+            {carouselCards.length > 1 && <div className="rq-swipe-hint">← 横にスワイプして次のスポットへ →</div>}
+            {renderCards()}
+            <button
+              type="button"
+              className="rq-add-spot-btn"
+              disabled={busy}
+              onClick={() => {
+                setInputTab("name");
+                setQuestionStage("input");
+              }}
+            >
+              ＋ スポットを追加する
+            </button>
+            {themeAllDone && nextTheme && !pendingFollowup && (
+              <button
+                type="button"
+                className="rq-primary-btn"
+                disabled={busy}
+                onClick={() => void handleSelectTheme(nextTheme.topic_code)}
+              >
+                次の質問へ →
+              </button>
+            )}
           </>
         )}
 
-        {/* 4. スポット評価カード ／ 項目評価カード一覧 */}
-        <div className="spot-cards-stack">
-          {activeDraftCards.length === 0 ? (
-            <div className="spot-empty-guide">
-              上の欄に「お店や場所の名前」を音声または文字で入力すると、ここに<strong>☀️晴れ・☁️曇り・☔雨の評価カード</strong>が作られます（複数まとめて入力すると一気に作れて便利です！）。
+        {canComplete && (
+          <div className="rq-complete-box">
+            <div>
+              {earnedPts >= minPts
+                ? `🎉 ${minPts}pt 達成！続けて答えることも、ここで終えることもできます。`
+                : `【社員テスト】完了画面を確認できます（現在 ${earnedPts}pt）`}
             </div>
-          ) : (
-            activeDraftCards.map((card) => (
-              <SpotCardEditor
-                key={card.card_id}
-                sessionId={session.session_id}
-                card={card}
-                requiresMapPin={activeTheme.requires_map_pin}
-                isPinTargetingThis={pinTargetCardId === card.card_id}
-                busy={busy}
-                onStartPinTarget={(cid) => {
-                  setDirectMapAddMode(false);
-                  setPinTargetCardId(cid);
-                  window.scrollTo({ top: 120, behavior: "smooth" });
-                }}
-                onSelectCandidate={(c, cand) => void handleSelectCandidate(c, cand)}
-                onSaveCard={(c, sName, r, cm, mod) => void handleSaveCard(c, sName, r, cm, mod)}
-                onDeleteCard={(cid) => void handleDeleteCard(cid)}
-                onError={setErrorMsg}
-              />
-            ))
-          )}
-        </div>
-
-        {/* 5. 次のテーマへ進む ＆ 完了ボタン */}
-        <div className="spot-bottom-nav-box">
-          {nextTheme && (
             <button
               type="button"
-              className="btn btn-outline btn-wide-cta"
-              disabled={busy}
-              onClick={() => void handleSelectTheme(nextTheme.topic_code)}
-            >
-              次のテーマへ：{nextTheme.short_label} →
-            </button>
-          )}
-
-          {canComplete && (
-            <button
-              type="button"
-              className="btn btn-primary btn-wide-cta spot-complete-cta"
+              className="rq-primary-btn"
               disabled={busy}
               onClick={() => void handleCompleteSurvey()}
             >
-              {earnedPts >= minPts
-                ? `🎉 アンケートを完了して謝礼へ進む（現在 ${earnedPts} pt）`
-                : `【社員テスト】ここで完了画面を確認する（現在 ${earnedPts} pt）`}
+              回答を終えて謝礼の手続きへ
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
-      {/* 履歴確認モーダル */}
-      {historyOpen && (
-        <div className="modal-backdrop" onClick={() => setHistoryOpen(false)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <strong>獲得ポイント履歴（合計 {earnedPts} pt）</strong>
-              <button type="button" className="subtle-link-btn" onClick={() => setHistoryOpen(false)}>
-                閉じる
-              </button>
-            </div>
-            <div style={{ maxHeight: "65vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 8 }}>
-              {(sp?.entries || []).map((ent, idx) => (
-                <div key={ent.entry_id} className="spot-history-item">
-                  <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--accent)" }}>
-                    #{idx + 1}（+{ent.points_awarded || 1}pt）{ent.spot_name}{" "}
-                    {ent.rating === "SUNNY"
-                      ? "☀️晴れ"
-                      : ent.rating === "CLOUDY"
-                        ? "☁️曇り"
-                        : ent.rating === "RAINY"
-                          ? "☔雨"
-                          : "💬追い質問回答"}
-                  </div>
-                  <div style={{ fontSize: "0.84rem", marginTop: 2 }}>{ent.comment_text}</div>
-                </div>
-              ))}
-            </div>
+      {/* 下部：質問をスキップ／一時中止／インタビューをやめる */}
+      <div className="rq-footer">
+        <button
+          type="button"
+          disabled={busy || !nextTheme}
+          onClick={() => nextTheme && void handleSelectTheme(nextTheme.topic_code)}
+        >
+          質問をスキップ
+        </button>
+        <button type="button" disabled={busy} onClick={() => setExitDialog("pause")}>
+          一時中止
+        </button>
+        <button type="button" disabled={busy} onClick={() => setExitDialog("quit")}>
+          インタビューをやめる
+        </button>
+      </div>
+
+      {exitDialog && (
+        <div className="modal-backdrop" onClick={() => setExitDialog(null)}>
+          <div className="modal-panel rq-dialog" onClick={(e) => e.stopPropagation()}>
+            {exitDialog === "pause" ? (
+              <>
+                <h3>回答を一時中止します</h3>
+                <p>
+                  ここまでの回答は保存されています。あとで、このスマホでトップ画面を開き「続きから再開」を押すと、
+                  続きから答えられます。
+                </p>
+                <button type="button" className="rq-primary-btn" onClick={() => setExitDialog(null)}>
+                  回答に戻る
+                </button>
+                <button type="button" className="rq-outline-btn" onClick={() => leaveToTop(false)}>
+                  一時中止してトップへ
+                </button>
+              </>
+            ) : canComplete ? (
+              <>
+                <h3>インタビューを終えますか？</h3>
+                <p>現在 {earnedPts}pt です。謝礼のお手続きに進みます。</p>
+                <button
+                  type="button"
+                  className="rq-primary-btn"
+                  disabled={busy}
+                  onClick={() => {
+                    setExitDialog(null);
+                    void handleCompleteSurvey();
+                  }}
+                >
+                  終えて謝礼の手続きへ
+                </button>
+                <button type="button" className="rq-outline-btn" onClick={() => setExitDialog(null)}>
+                  回答を続ける
+                </button>
+              </>
+            ) : (
+              <>
+                <h3>インタビューをやめますか？</h3>
+                <p>
+                  あと <strong>{Math.max(0, minPts - earnedPts)}pt</strong> で謝礼の対象になります。
+                  ここでやめると、謝礼はお受け取りいただけません。
+                </p>
+                <button type="button" className="rq-primary-btn" onClick={() => setExitDialog(null)}>
+                  回答を続ける
+                </button>
+                <button type="button" className="rq-outline-btn" onClick={() => leaveToTop(true)}>
+                  やめる
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

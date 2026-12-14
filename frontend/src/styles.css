@@ -2730,3 +2730,737 @@ body {
   white-space: nowrap;
   pointer-events: none;
 }
+
+/* ほかのテーマのピン：小さな丸。タップで名前を表示 */
+.spot-gmap-dot-anchor {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+}
+.spot-pin-dot-wrap {
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+.spot-pin-dot {
+  display: block;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  opacity: 0.85;
+  cursor: pointer;
+}
+/* 指でタップしやすいよう、見た目より広い範囲を反応させる */
+.spot-pin-dot::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.spot-pin-dot-label {
+  display: none;
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background: #ffffff;
+  color: #222;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.spot-pin-dot-wrap.is-open .spot-pin-dot-label {
+  display: block;
+}
+.spot-pin-dot-wrap.is-open .spot-pin-dot {
+  opacity: 1;
+}
+.spot-gmap-chip-wrap {
+  pointer-events: none;
+}
+
+/* =========================================================================
+   質問画面 改定版（2026-12-14 UI変更指定）
+   ========================================================================= */
+.rq-screen {
+  padding: 0;
+  justify-content: flex-start;
+  --rq-ink: #231f20;
+  --rq-yellow: #f6f2b0;
+  --rq-yellow-strong: #efe783;
+}
+.rq-header {
+  flex: 0 0 auto;
+  padding: 10px 16px 10px;
+  border-bottom: 1.5px solid var(--rq-ink);
+  background: #fff;
+}
+.rq-theme-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.rq-theme-strip::-webkit-scrollbar {
+  display: none;
+}
+.rq-theme-tab {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--rq-ink);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rq-theme-tab.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.rq-theme-tab.answered:not(.active) {
+  border-color: var(--primary);
+}
+.rq-points {
+  margin-top: 8px;
+}
+.rq-points-caption {
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.rq-points-caption strong {
+  color: var(--rq-ink);
+  margin-left: 4px;
+}
+.rq-points-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--rq-ink);
+  margin-top: 2px;
+}
+.rq-points-bar {
+  position: relative;
+  height: 12px;
+  border: 1.5px solid var(--rq-ink);
+  background:
+    linear-gradient(var(--rq-ink), var(--rq-ink)) 33.33% 0 / 1.5px 100% no-repeat,
+    linear-gradient(var(--rq-ink), var(--rq-ink)) 66.66% 0 / 1.5px 100% no-repeat,
+    #fff;
+  overflow: hidden;
+}
+.rq-points-fill {
+  height: 100%;
+  background: var(--rq-yellow-strong);
+  transition: width 0.4s ease;
+}
+
+.rq-stage {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rq-tools-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+}
+.rq-readaloud-btn {
+  border: none;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--rq-ink);
+  color: #fff;
+}
+.rq-readaloud-btn.off {
+  background: #fff;
+  color: var(--rq-ink);
+  border: 1.5px solid var(--rq-ink);
+}
+
+/* 質問の吹き出し */
+.rq-question {
+  position: relative;
+  padding-top: 22px;
+}
+.rq-question-avatar {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  z-index: 1;
+}
+.rq-question-bubble {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1.5px solid var(--rq-ink);
+  border-radius: 18px;
+  background: #ececec;
+  padding: 44px 18px 16px;
+  font-size: 1rem;
+  line-height: 1.75;
+  font-weight: 600;
+  color: var(--rq-ink);
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* 入力：名称で探す／地図から探す */
+.rq-input-panel {
+  margin: 0 -16px;
+}
+.rq-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 0 16px;
+  border-bottom: 1.5px solid var(--rq-ink);
+}
+.rq-tab {
+  border: 1.5px solid var(--rq-ink);
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
+  background: #f4f4f4;
+  padding: 8px 18px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  margin-bottom: -1.5px;
+}
+.rq-tab.active {
+  background: #fff;
+  color: var(--rq-ink);
+  border-bottom: 1.5px solid #fff;
+}
+.rq-tab-body {
+  padding: 14px 16px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rq-tab-body.is-map {
+  padding-top: 0;
+}
+.rq-tab-body.is-map .spot-map-card {
+  margin: 0 -16px;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+}
+.rq-input-caption {
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--rq-ink);
+  line-height: 1.5;
+}
+.rq-input-caption small {
+  display: block;
+  font-weight: 500;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.rq-batch-input,
+.rq-reason-input {
+  width: 100%;
+  border: 1.5px solid var(--rq-ink);
+  border-radius: 14px;
+  padding: 12px 14px;
+  font-size: 1rem;
+  line-height: 1.6;
+  font-family: inherit;
+  resize: vertical;
+  background: #fff;
+}
+.rq-batch-input {
+  min-height: 130px;
+  border-radius: 18px;
+}
+.is-mic-target {
+  background: #fffde8;
+  box-shadow: inset 0 0 0 3px var(--rq-yellow);
+}
+.rq-batch-input:focus,
+.rq-reason-input:focus,
+.rq-name-input:focus {
+  outline: none;
+}
+.rq-empty-hint {
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+  padding: 8px 0;
+}
+.rq-pin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rq-pin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rq-pin-label {
+  flex: 0 0 auto;
+  width: 42px;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.rq-pin-field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1.5px solid var(--rq-ink);
+  border-radius: 12px;
+  padding: 4px 6px 4px 12px;
+  background: #fff;
+}
+.rq-pin-field.filled {
+  background: var(--rq-yellow);
+}
+.rq-pin-field input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 0.95rem;
+  padding: 6px 0;
+  font-family: inherit;
+}
+.rq-pin-field input:focus {
+  outline: none;
+}
+.spot-map-card.is-bare {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+}
+.spot-map-overlay-label {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  z-index: 500;
+  background: #fff;
+  border: 1.5px solid var(--rq-ink);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+/* ボタン類 */
+.rq-primary-btn,
+.rq-outline-btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 999px;
+  border: 1.5px solid var(--rq-ink);
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.rq-primary-btn {
+  background: #fff;
+  color: var(--rq-ink);
+}
+.rq-primary-btn:not(:disabled):active,
+.rq-outline-btn:not(:disabled):active {
+  background: var(--rq-yellow);
+}
+.rq-outline-btn {
+  background: #fff;
+  color: var(--rq-ink);
+}
+.rq-primary-btn:disabled,
+.rq-decide-btn:disabled,
+.rq-add-spot-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.rq-add-spot-btn {
+  align-self: center;
+  border: none;
+  border-radius: 999px;
+  background: var(--rq-ink);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.92rem;
+  padding: 12px 28px;
+  cursor: pointer;
+}
+
+/* 大きなマイク */
+.mic-big-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.mic-big-btn {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: none;
+  background: var(--rq-ink, #231f20);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+.mic-big-btn.is-recording {
+  background: var(--accent);
+  animation: pulse-rec 1.2s infinite;
+}
+.mic-big-btn:disabled {
+  opacity: 0.5;
+}
+.mic-big-stop {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: #fff;
+}
+.mic-big-label {
+  font-size: 0.78rem;
+  color: var(--rq-ink, #231f20);
+}
+
+/* 評価カード（横スワイプ） */
+.rq-swipe-hint {
+  text-align: center;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.rq-carousel {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  margin: 0 -16px;
+  padding: 2px 16px 6px;
+  scrollbar-width: none;
+}
+.rq-carousel::-webkit-scrollbar {
+  display: none;
+}
+.rq-carousel-item {
+  flex: 0 0 88%;
+  scroll-snap-align: center;
+}
+.rq-carousel-item:only-child {
+  flex-basis: 100%;
+}
+.rq-carousel-count {
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.rq-card {
+  border: 1.5px solid var(--rq-ink);
+  border-radius: 22px;
+  background: #fff;
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rq-card.is-unpinned {
+  border-color: var(--accent);
+}
+.rq-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.rq-field-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--rq-ink);
+}
+.rq-reason-label {
+  margin-bottom: -4px;
+}
+.rq-delete-btn {
+  border: none;
+  background: none;
+  font-size: 0.84rem;
+  color: var(--rq-ink);
+  cursor: pointer;
+}
+.rq-name-input {
+  width: 100%;
+  border: 1.5px solid var(--rq-ink);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 1rem;
+  font-weight: 600;
+  font-family: inherit;
+}
+.rq-name-input.is-mic-target {
+  background: var(--rq-yellow);
+  box-shadow: none;
+}
+.rq-item-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.rq-rating-caption {
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--rq-ink);
+}
+.rq-rating-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--rq-ink);
+}
+.rq-rating-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 2px;
+  border: none;
+  border-right: 1px solid var(--rq-ink);
+  background: #fff;
+  cursor: pointer;
+  font-family: inherit;
+}
+.rq-rating-btn:last-child {
+  border-right: none;
+}
+.rq-rating-icon {
+  font-size: 1.6rem;
+  line-height: 1;
+  filter: grayscale(0.6);
+  opacity: 0.7;
+}
+.rq-rating-label {
+  font-size: 0.7rem;
+  color: var(--rq-ink);
+  white-space: nowrap;
+}
+.rq-rating-btn.selected {
+  background: var(--rq-yellow);
+}
+.rq-rating-btn.selected .rq-rating-icon {
+  filter: none;
+  opacity: 1;
+  transform: scale(1.12);
+}
+.rq-rating-btn.selected .rq-rating-label {
+  font-weight: 700;
+}
+.rq-decide-btn {
+  width: 100%;
+  border: 1.5px solid var(--rq-ink);
+  border-radius: 999px;
+  background: #fff;
+  padding: 8px 12px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--rq-ink);
+}
+.rq-decide-btn span {
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+.rq-decide-btn small {
+  font-size: 0.68rem;
+}
+.rq-decide-btn:not(:disabled):active {
+  background: var(--rq-yellow);
+}
+.rq-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.rq-candidates-caption {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+.rq-candidate-btn {
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  padding: 8px 10px;
+  font-size: 0.84rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: inherit;
+}
+.rq-candidate-btn span {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.rq-candidate-btn.is-map {
+  color: var(--primary);
+  font-weight: 700;
+}
+.rq-unpinned-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+.rq-card.is-saved {
+  background: var(--surface-subtle);
+  gap: 6px;
+}
+.rq-saved-badge {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #15803d;
+}
+.rq-saved-name {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.rq-saved-rating {
+  font-size: 0.86rem;
+}
+.rq-saved-comment {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+/* AIの追い質問 */
+.rq-followup {
+  border: 2px solid var(--rq-ink);
+  border-radius: 20px;
+  background: #fffef2;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rq-followup-badge {
+  align-self: flex-start;
+  background: var(--rq-ink);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.rq-followup-target {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.rq-followup-empathy {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.rq-followup-question {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.rq-followup-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 完了 */
+.rq-complete-box {
+  border: 1.5px solid var(--rq-ink);
+  border-radius: 16px;
+  background: var(--rq-yellow);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+/* 下部メニュー */
+.rq-footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-around;
+  border-top: 1.5px solid var(--rq-ink);
+  background: #fff;
+  padding: 10px 8px calc(10px + env(safe-area-inset-bottom, 0px));
+}
+.rq-footer button {
+  border: none;
+  background: none;
+  font-size: 0.8rem;
+  color: var(--rq-ink);
+  padding: 6px 4px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.rq-footer button:disabled {
+  opacity: 0.35;
+}
+.rq-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rq-dialog h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.rq-dialog p {
+  margin: 0 0 4px;
+  font-size: 0.9rem;
+  line-height: 1.7;
+}
+/* 縦スクロール領域の中で、カードやパネルが縮まないようにする */
+.rq-stage > * {
+  flex-shrink: 0;
+}
+.rq-carousel {
+  align-items: flex-start;
+}

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import asyncio
 import logging
+import os
+import math
 import re
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
@@ -593,6 +595,60 @@ def _match_place_against_dictionary(
     return ("NEEDS_PIN" if requires_map_pin else "NO_PIN_NEEDED", None, [])
 
 
+_SAME_SITE_RADIUS_M = 300.0
+_BRANCH_NAME_RE = re.compile(r"(店|支店|本店|号店)$")
+_SITE_SUFFIX_RE = re.compile(
+    r"[\s　]*(?:[0-9０-９一二三四五六七八九十]+号館|本館|新館|別館|東館|西館|南館|北館|地下|[0-9０-９]+階|救命救急センター|駐車場|入口|正面玄関).*$"
+)
+
+
+def _distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = math.radians(lat2 - lat1), math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def _site_base_name(name: str) -> str:
+    """「東邦大学医療センター大森病院3号館地下」→「東邦大学医療センター大森病院」のように建物内の区分を落とす."""
+    base = _SITE_SUFFIX_RE.sub("", name or "").strip()
+    return base or (name or "")
+
+
+def _collapse_same_site(cands: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """同じ施設の別棟・入口・テナント（近距離で別々に出てくるもの）を1件にまとめる.
+
+    1件目の候補から半径300m以内の候補は同じ場所とみなす。ただし「〇〇店」同士で名前が違うもの
+    （近くにあるチェーンの別店舗）は別の場所として残す。
+    """
+    groups: List[Dict[str, Any]] = []
+    for c in cands:
+        merged = False
+        for g in groups:
+            head = g["items"][0]
+            if _distance_m(head["lat"], head["lng"], c["lat"], c["lng"]) > _SAME_SITE_RADIUS_M:
+                continue
+            both_branches = bool(_BRANCH_NAME_RE.search(head["name"])) and bool(_BRANCH_NAME_RE.search(c["name"]))
+            if both_branches and _site_base_name(head["name"]) != _site_base_name(c["name"]):
+                continue
+            g["items"].append(c)
+            merged = True
+            break
+        if not merged:
+            groups.append({"items": [c]})
+    out: List[Dict[str, Any]] = []
+    for g in groups:
+        head = dict(g["items"][0])
+        if len(g["items"]) > 1:
+            bases = [_site_base_name(x["name"]) for x in g["items"]]
+            # 共通の施設名があればそれを表示名にする（無ければ1件目の名前）
+            common = os.path.commonprefix(bases).strip(" 　・-（(")
+            head["name"] = common if len(common) >= 4 else _site_base_name(head["name"])
+        out.append(head)
+    return out
+
+
 def _split_on_spaces_keep_branches(part: str) -> List[str]:
     """空白・句点で分けつつ、「蒲田駅前店」のような支店名は直前の名前にくっつける."""
     tokens = [t for t in _SPACE_SPLIT_RE.split(part) if t]
@@ -876,7 +932,7 @@ class SpotEvalService:
 
         new_cards: List[SpotDraftCard] = []
         for m, status, matched_place, cands in matches:
-            g = google_hits.get(m) or []
+            g = _collapse_same_site(google_hits.get(m) or [])
             g_single = g[0] if len(g) == 1 else None
             if len(g) > 1:
                 status = "AMBIGUOUS"
@@ -927,7 +983,8 @@ class SpotEvalService:
             added_count += 1
 
         if new_cards:
-            state.draft_cards = [*new_cards, *state.draft_cards]
+            # 入力した順（古い→新しい）に並べる。画面のカード・ピン番号もこの順になる
+            state.draft_cards = [*state.draft_cards, *new_cards]
 
         if added_count > 0:
             if flagged_count > 0:
@@ -974,7 +1031,7 @@ class SpotEvalService:
             lat=req.lat,
             lng=req.lng,
         )
-        state.draft_cards.insert(0, card)
+        state.draft_cards.append(card)
         state.last_mascot_message = "地図にピンを立てました！スポット名を確認して、☀️晴れ・☁️曇り・☔雨の評価とコメントを入れてください。"
         self._persist_spot_state(session_id, srow, camp, profile, wm, state)
         return build_view_fn(session_id)

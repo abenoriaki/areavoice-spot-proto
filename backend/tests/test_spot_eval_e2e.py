@@ -378,3 +378,20 @@ def test_unknown_spot_uses_google_places_when_key_is_set(monkeypatch) -> None:
     assert cards["スタバ"]["match_status"] == "AMBIGUOUS"
     assert len(cards["スタバ"]["candidates"]) == 2
     assert cards["謎の店"]["match_status"] == "NEEDS_PIN"
+
+
+def test_collapse_same_site_candidates() -> None:
+    from app.services.spot_eval_service import _collapse_same_site
+
+    hospital = [
+        {"place_id": "1", "name": "東邦大学医療センター大森病院３号館地下", "address": "", "lat": 35.5636, "lng": 139.7303},
+        {"place_id": "2", "name": "東邦大学医療センター大森病院救命救急センター", "address": "", "lat": 35.5640, "lng": 139.7310},
+        {"place_id": "3", "name": "東邦大学医療センター大森病院1号館", "address": "", "lat": 35.5633, "lng": 139.7300},
+    ]
+    assert [c["name"] for c in _collapse_same_site(hospital)] == ["東邦大学医療センター大森病院"]
+    # 近くにあるチェーンの別店舗はまとめない
+    seven = [
+        {"place_id": "1", "name": "セブン-イレブン 大森西3丁目店", "address": "", "lat": 35.5630, "lng": 139.7300},
+        {"place_id": "2", "name": "セブン-イレブン 大森西5丁目店", "address": "", "lat": 35.5645, "lng": 139.7310},
+    ]
+    assert len(_collapse_same_site(seven)) == 2
