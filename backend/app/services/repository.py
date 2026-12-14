@@ -1244,6 +1244,8 @@ class InterviewRepository:
                     conn.execute(
                         "ALTER TABLE respondent_profiles ADD COLUMN junior_high_schools_json TEXT NOT NULL DEFAULT '[]'"
                     )
+                if "has_pets" not in existing_cols:
+                    conn.execute("ALTER TABLE respondent_profiles ADD COLUMN has_pets BOOLEAN")
 
                 turn_cols = {
                     str(r["name"])
@@ -2093,6 +2095,7 @@ class InterviewRepository:
                     json.dumps(profile.mobility_modes, ensure_ascii=False),
                     json.dumps(profile.active_time_bands, ensure_ascii=False),
                     profile.recruitment_channel,
+                    None if profile.has_pets is None else (1 if profile.has_pets else 0),
                     now,
                 ),
             )
@@ -2125,6 +2128,7 @@ class InterviewRepository:
                     work_style=d.get("work_style") or "UNKNOWN",
                     mobility_modes=d.get("mobility_modes") or [],
                     active_time_bands=d.get("active_time_bands") or [],
+                    has_pets=None if d.get("has_pets") is None else bool(d.get("has_pets")),
                     recruitment_channel=d.get("recruitment_channel") or "DIRECT",
                 )
 
@@ -2154,6 +2158,7 @@ class InterviewRepository:
                 work_style=d.get("work_style") or "UNKNOWN",
                 mobility_modes=json.loads(d.get("mobility_modes_json") or "[]"),
                 active_time_bands=json.loads(d.get("active_time_bands_json") or "[]"),
+                has_pets=None if d.get("has_pets") is None else bool(d.get("has_pets")),
                 recruitment_channel=d.get("recruitment_channel") or "DIRECT",
             )
 

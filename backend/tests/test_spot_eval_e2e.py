@@ -56,11 +56,13 @@ def test_attribute_themes_and_high_school_local_gate() -> None:
         },
     ).json()
     codes1 = [t["topic_code"] for t in v1["spot_survey"]["themes"]]
-    assert "SCHOOL_EDUCATION" not in codes1
-    assert "LESSONS_CRAM" not in codes1
+    assert "ELEMENTARY_SCHOOL_FREE" not in codes1
+    assert "JUNIOR_HIGH_SCHOOL_FREE" not in codes1
     assert "CHILDCARE_PARKS_DINING" not in codes1
-    assert "COMMUTE" in codes1
-    assert "HOUSING_AND_RELOCATION" in codes1
+    assert "PET_SERVICES" not in codes1
+    assert "COMMUTE_FREE" in codes1
+    assert "REASON_FOR_LIVING" in codes1
+    assert "MEDICAL_CLINICS" in codes1
 
     # 2. 高校生以上＋過去に周辺の小中学校へ通学あり：学校・習い事テーマが出ること
     s2 = client.post("/api/v2/sessions/start", json={"public_slug": "kamata-spot-v1"}).json()["session_id"]
@@ -83,12 +85,36 @@ def test_attribute_themes_and_high_school_local_gate() -> None:
         },
     ).json()
     codes2 = [t["topic_code"] for t in v2["spot_survey"]["themes"]]
-    assert "SCHOOL_EDUCATION" in codes2
-    assert "LESSONS_CRAM" in codes2
+    assert "JUNIOR_HIGH_SCHOOL_FREE" in codes2
+    assert "ELEMENTARY_SCHOOL_FREE" not in codes2
+    jh_theme = next(t for t in v2["spot_survey"]["themes"] if t["topic_code"] == "JUNIOR_HIGH_SCHOOL_FREE")
+    assert "通っていた" in jh_theme["prompt_ja"]
+
+    # 3. 小学生のみ＋ペットあり：小学校・ペットは出て、中学校は出ないこと（ランダム間引きなし）
+    s3 = client.post("/api/v2/sessions/start", json={"public_slug": "kamata-spot-v1"}).json()["session_id"]
+    client.post(f"/api/v2/sessions/{s3}/consent", json={})
+    r3 = client.post(
+        f"/api/v2/sessions/{s3}/profile",
+        json={
+            "age_band": "30S",
+            "gender": "FEMALE",
+            "household_type": "FAMILY_WITH_CHILDREN",
+            "children_count": 1,
+            "child_school_stages": ["ELEMENTARY"],
+            "elementary_schools": ["蒲田小学校"],
+            "work_style": "OFFICE_WORKER",
+            "has_pets": True,
+        },
+    )
+    assert r3.status_code == 200
+    codes3 = [t["topic_code"] for t in r3.json()["spot_survey"]["themes"]]
+    for must in ("PET_SERVICES", "COMMUTE_FREE", "CHILDCARE_OVERALL", "ELEMENTARY_SCHOOL_FREE", "CHILDCARE_PARKS_DINING"):
+        assert must in codes3
+    assert "JUNIOR_HIGH_SCHOOL_FREE" not in codes3
 
 
 @pytest.mark.anyio
-async def test_full_15pt_flow_pii_scrub_billing_guard_and_sheets_export() -> None:
+async def test_full_30pt_flow_pii_scrub_billing_guard_and_sheets_export() -> None:
     client, repo = _build_isolated_client()
     captured_webhooks: List[Dict[str, Any]] = []
 
@@ -123,9 +149,9 @@ async def test_full_15pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
     # まとめて入力：辞書一致 + 複数店舗チェーン + 未登録個人店
     parsed = client.post(
         f"/api/v2/sessions/{sid}/spot/parse",
-        json={"topic_code": "SHOPPING_ERRANDS", "raw_input": "オーケーサガン店とマルエツと佐藤精肉店"},
+        json={"topic_code": "SHOPPING_EVERYDAY", "raw_input": "オーケーサガン店とマルエツと佐藤精肉店"},
     ).json()
-    shop_cards = [c for c in parsed["spot_survey"]["draft_cards"] if c["topic_code"] == "SHOPPING_ERRANDS"]
+    shop_cards = [c for c in parsed["spot_survey"]["draft_cards"] if c["topic_code"] == "SHOPPING_EVERYDAY"]
     assert [c["match_status"] for c in shop_cards] == ["MATCHED", "AMBIGUOUS", "NEEDS_PIN"]
 
     # 未ピン状態での保存は400で拒否されること
@@ -135,7 +161,7 @@ async def test_full_15pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
         json={
             "client_turn_id": "turn-unpinned",
             "card_id": unpinned["card_id"],
-            "topic_code": "SHOPPING_ERRANDS",
+            "topic_code": "SHOPPING_EVERYDAY",
             "spot_name": "佐藤精肉店",
             "rating": "CLOUDY",
             "comment": "お惣菜は美味しいけれど夕方は売り切れが多いです",
@@ -153,7 +179,7 @@ async def test_full_15pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
         json={
             "client_turn_id": "turn-ok-1",
             "card_id": unpinned["card_id"],
-            "topic_code": "SHOPPING_ERRANDS",
+            "topic_code": "SHOPPING_EVERYDAY",
             "spot_name": "佐藤精肉店",
             "rating": "CLOUDY",
             "comment": "連絡先090-1234-5678のお惣菜屋で味は良いが夕方売り切れる",
@@ -168,7 +194,7 @@ async def test_full_15pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
         json={
             "client_turn_id": "turn-ok-1",
             "card_id": unpinned["card_id"],
-            "topic_code": "SHOPPING_ERRANDS",
+            "topic_code": "SHOPPING_EVERYDAY",
             "spot_name": "佐藤精肉店",
             "rating": "CLOUDY",
             "comment": "連絡先090-1234-5678のお惣菜屋で味は良いが夕方売り切れる",
@@ -188,20 +214,26 @@ async def test_full_15pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
     ).json()
     assert after_fup["spot_survey"]["earned_points"] == 2
 
-    # 15pt未満での完了は拒否されること
+    # 30pt未満での完了は拒否されること
     early_comp = client.post(f"/api/v2/sessions/{sid}/spot/complete", json={})
     assert early_comp.status_code == 400
 
-    # 通学校カード・街の雰囲気カード＋追い質問で15ptまで積み上げる
+    # 通学校カード・街の雰囲気カード＋追い質問で30ptまで積み上げる
+    # 自由回答カードはテーマを開いた時に作られるので、自由回答テーマを順に開いてカードを集める
+    cur_view = after_fup
+    for th in after_fup["spot_survey"]["themes"]:
+        if th["mode"] == "ITEM_CARDS":
+            cur_view = client.post(
+                f"/api/v2/sessions/{sid}/spot/theme", json={"topic_code": th["topic_code"]}
+            ).json()
     preset_cards = [
         c
-        for c in after_fup["spot_survey"]["draft_cards"]
+        for c in cur_view["spot_survey"]["draft_cards"]
         if c["entry_kind"] == "ITEM_EVAL"
     ]
     seq = 2
-    cur_view = after_fup
     for pc in preset_cards:
-        if cur_view["spot_survey"]["earned_points"] >= 15:
+        if cur_view["spot_survey"]["earned_points"] >= 30:
             break
         seq += 1
         cur_view = client.post(
@@ -215,7 +247,7 @@ async def test_full_15pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
                 "comment": "先生方が丁寧で安心感がある一方、行事や連絡面では改善余地も感じます",
             },
         ).json()
-        if cur_view["spot_survey"]["pending_followup"] and cur_view["spot_survey"]["earned_points"] < 15:
+        if cur_view["spot_survey"]["pending_followup"] and cur_view["spot_survey"]["earned_points"] < 30:
             seq += 1
             cur_view = client.post(
                 f"/api/v2/sessions/{sid}/spot/followup",
@@ -226,7 +258,48 @@ async def test_full_15pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
                 },
             ).json()
 
-    assert cur_view["spot_survey"]["earned_points"] >= 15
+    # 自由回答だけで足りない分は、地図タップで追加したスポットの評価で積み上げる
+    extra_spots = [
+        (f"散歩コース{i}", 35.5600 + i * 0.001, 139.7150 + i * 0.001) for i in range(1, 16)
+    ]
+    for name, lat, lng in extra_spots:
+        if cur_view["spot_survey"]["earned_points"] >= 30:
+            break
+        cur_view = client.post(
+            f"/api/v2/sessions/{sid}/spot/map-tap",
+            json={"topic_code": "SEASON_NATURE", "spot_name": name, "lat": lat, "lng": lng},
+        ).json()
+        card = next(
+            c for c in cur_view["spot_survey"]["draft_cards"]
+            if c["spot_name"] == name and not c.get("saved_entry_id")
+        )
+        seq += 1
+        cur_view = client.post(
+            f"/api/v2/sessions/{sid}/spot/evaluate",
+            json={
+                "client_turn_id": f"turn-map-{seq}",
+                "card_id": card["card_id"],
+                "topic_code": "SEASON_NATURE",
+                "spot_name": name,
+                "rating": "SUNNY",
+                "comment": "春の桜がきれいで、散歩していると季節を感じられる好きな場所です",
+            },
+        ).json()
+        if cur_view["spot_survey"]["pending_followup"] and cur_view["spot_survey"]["earned_points"] < 30:
+            seq += 1
+            cur_view = client.post(
+                f"/api/v2/sessions/{sid}/spot/followup",
+                json={
+                    "client_turn_id": f"turn-map-fup-{seq}",
+                    "followup_id": cur_view["spot_survey"]["pending_followup"]["followup_id"],
+                    "answer_text": "週末の朝によく歩きます。ベンチがもう少しあると嬉しいです",
+                },
+            ).json()
+
+    assert cur_view["spot_survey"]["earned_points"] >= 30
+    item_pts = {e["points_awarded"] for e in cur_view["spot_survey"]["entries"] if e["entry_kind"] == "ITEM_EVAL"}
+    spot_pts = {e["points_awarded"] for e in cur_view["spot_survey"]["entries"] if e["entry_kind"] == "SPOT_EVAL"}
+    assert item_pts == {2} and spot_pts == {1}
 
     # 完了処理 → 500円ギフト eligible ＆ 蒲田小なので 5,000円個別面談案内 eligible！
     done_view = client.post(f"/api/v2/sessions/{sid}/spot/complete", json={}).json()
@@ -238,7 +311,7 @@ async def test_full_15pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
     # 完了後にAI課金系エンドポイントを叩くと409で遮断されること（課金爆発防御）
     blocked = client.post(
         f"/api/v2/sessions/{sid}/spot/parse",
-        json={"topic_code": "SHOPPING_ERRANDS", "raw_input": "東急ストア"},
+        json={"topic_code": "SHOPPING_EVERYDAY", "raw_input": "東急ストア"},
     )
     assert blocked.status_code == 409
 

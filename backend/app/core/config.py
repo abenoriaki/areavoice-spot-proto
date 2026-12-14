@@ -123,9 +123,11 @@ class InterviewSettings(BaseSettings):
     SHEETS_WEBHOOK_SECRET: str = ""
     SHEETS_TARGET_TAB: str = ""
     SHEETS_TIMEOUT_SECONDS: float = 30.0
-    # 目標ポイント数（スポット評価1件=1pt、項目評価1件=1pt、AI追い質問回答1回=1pt）
-    SPOT_TARGET_POINTS: int = 18
-    SPOT_MIN_COMPLETE_POINTS: int = 15
+    # 目標ポイント数（スポット評価1件=1pt、自由回答1件=2pt、AI追い質問回答1回=1pt）
+    SPOT_TARGET_POINTS: int = 30
+    SPOT_MIN_COMPLETE_POINTS: int = 30
+    # 自由回答（天気評価なしの文章回答）1件あたりのポイント
+    SPOT_ITEM_EVAL_POINTS: int = 2
     # 途中でやめた回答を「未完了」として書き出すまでの時間
     INCOMPLETE_EXPORT_AFTER_HOURS: float = 24.0
 

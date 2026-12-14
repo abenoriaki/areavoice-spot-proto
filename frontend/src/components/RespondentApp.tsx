@@ -63,6 +63,10 @@ function pickCuteJapaneseSpeechVoice(): SpeechSynthesisVoice | null {
 function storageKeyForSlug(slug: string): string {
   return `${RESUME_KEY_PREFIX}${slug}`;
 }
+function tutorialKeyForSlug(slug: string): string {
+  return `areavoice_spot_tutorial_seen_${slug}`;
+}
+
 function doneKeyForSlug(slug: string): string {
   return `${COMPLETED_DEVICE_KEY_PREFIX}${slug}`;
 }
@@ -446,6 +450,8 @@ const SpotCardEditor: React.FC<SpotCardEditorProps> = ({
     (typeof card.lat !== "number" || typeof card.lng !== "number");
   const isItemCard = card.entry_kind === "ITEM_EVAL";
   const requiresWeather = card.requires_weather_rating !== false;
+  // 自由回答（天気評価なし）は 2pt、スポット評価は 1pt（バックエンドの SPOT_ITEM_EVAL_POINTS と合わせる）
+  const cardPoints = isItemCard && !requiresWeather ? 2 : 1;
 
   if (card.saved_entry_id && !isEditingSaved) {
     const badge =
@@ -460,7 +466,7 @@ const SpotCardEditor: React.FC<SpotCardEditorProps> = ({
       <div className="spot-eval-card is-saved">
         <div className="spot-saved-header">
           <div>
-            <span className="spot-saved-pt-badge">✓ +1pt 獲得済</span>
+            <span className="spot-saved-pt-badge">✓ +{cardPoints}pt 獲得済</span>
             <strong className="spot-saved-title">{card.spot_name}</strong>
           </div>
           <button
@@ -610,10 +616,14 @@ const SpotCardEditor: React.FC<SpotCardEditorProps> = ({
       {/* 大きめの評価理由・コメント入力欄 ＋ 音声入力 */}
       <div className="spot-comment-block">
         <div className="spot-comment-label-row">
-          <label className="spot-mini-label">評価の理由・コメント（具体的に教えてください）</label>
+          <label className="spot-mini-label">
+            {requiresWeather
+              ? "評価の理由・コメント（具体的に教えてください）"
+              : "ご回答（思いつくまま自由にお書きください）"}
+          </label>
           <VoiceMicButton
             sessionId={sessionId}
-            labelIdle="声で理由を入れる"
+            labelIdle={requiresWeather ? "声で理由を入れる" : "声で答える"}
             compact
             disabled={busy}
             onError={onError}
@@ -625,7 +635,7 @@ const SpotCardEditor: React.FC<SpotCardEditorProps> = ({
         </div>
         <textarea
           className="spot-comment-textarea"
-          rows={3}
+          rows={requiresWeather ? 3 : 5}
           placeholder={
             card.placeholder ||
             "どんなところが良いか、または微妙・改善してほしい理由を教えてください"
@@ -645,7 +655,9 @@ const SpotCardEditor: React.FC<SpotCardEditorProps> = ({
           ? "保存しています..."
           : card.saved_entry_id
             ? "変更を保存する"
-            : "この評価を保存する（+1ポイント！）"}
+            : requiresWeather
+              ? `この評価を保存する（+${cardPoints}ポイント！）`
+              : `この回答を保存する（+${cardPoints}ポイント！）`}
       </button>
     </div>
   );
@@ -658,63 +670,142 @@ const GiftDeliveryNotes: React.FC = () => (
   </ul>
 );
 
-const TutorialSlides = ({ onFinish }: { onFinish: () => void }) => {
-  const [step, setStep] = React.useState(0);
+interface TutorialSlide {
+  key: string;
+  icon: string;
+  title: string;
+  body: React.ReactNode;
+}
 
-  const slides = [
+const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number }> = ({
+  onFinish,
+  minPoints,
+}) => {
+  const [step, setStep] = React.useState(0);
+  const touchStartX = React.useRef<number | null>(null);
+
+  const slides: TutorialSlide[] = [
     {
-      title: "📍 地図をタップして追加",
-      desc: "お店や公園など、具体的な場所は地図を直接タップしてピンを立てることができます。",
-      icon: "🗺️"
+      key: "map",
+      icon: "🗺️",
+      title: "場所は地図で教えてください",
+      body: (
+        <>
+          <p>お店や公園の名前を入れると、地図に自動でピンが立ちます。</p>
+          <p>
+            名前が分からない場所や見つからない場所は、<strong>「＋ 地図タップで追加」</strong>
+            から地図を直接タップしてください。何か所でも追加できます。
+          </p>
+        </>
+      ),
     },
     {
-      title: "☀️☁️☔ 天気でサクッと評価",
-      desc: "その場所の印象を「晴れ・曇り・雨」の3つの天気で簡単に評価してください。ちょっとしたコメントも大歓迎！",
-      icon: "🌤️"
+      key: "weather",
+      icon: "🌤️",
+      title: "印象を天気で選んで、理由をひとこと",
+      body: (
+        <>
+          <div className="tutorial-weather-demo" aria-hidden="true">
+            <span className="tutorial-weather-chip sunny">☀️ 良い・好き</span>
+            <span className="tutorial-weather-chip cloudy">☁️ まあまあ</span>
+            <span className="tutorial-weather-chip rainy">☔ いまいち</span>
+          </div>
+          <p>
+            いちばん知りたいのは<strong>「なぜそう感じるか」</strong>です。良いところも、困っているところも、そのまま書いてください。
+          </p>
+          <p className="tutorial-note">
+            「住んだ理由」「街への要望」などの質問は、天気を選ばずに文章で答えるだけです。
+          </p>
+        </>
+      ),
     },
     {
-      title: "🎤 音声入力でラクラク",
-      desc: "文字を打つのが面倒な時は、マイクボタンを押して話しかけるだけで自動で文字に変換されます。",
-      icon: "🎙️"
-    }
+      key: "voice",
+      icon: "🎙️",
+      title: "話すだけでも答えられます",
+      body: (
+        <>
+          <p>
+            文字を打つのが大変なときは、<strong>マイクのボタン</strong>を押して話してください。自動で文字になります。
+          </p>
+          <p>
+            場所の評価は1件<strong>+1ポイント</strong>、文章で答える質問は<strong>+2ポイント</strong>、追加の質問に答えると<strong>+1ポイント</strong>。{minPoints}ポイントたまると謝礼の対象になります。
+          </p>
+          <p className="tutorial-note">録音した音声は文字にしたあとすぐ削除し、保存しません。</p>
+        </>
+      ),
+    },
   ];
+
+  const isLast = step === slides.length - 1;
+  const goNext = () => (isLast ? onFinish() : setStep((v) => Math.min(v + 1, slides.length - 1)));
+  const goPrev = () => setStep((v) => Math.max(v - 1, 0));
+  const slide = slides[step];
 
   return (
     <div className="viewport-screen">
       <div className="screen-topbar">
         <span className="screen-brand">Area Voice</span>
+        {!isLast && (
+          <button type="button" className="subtle-link-btn tutorial-skip" onClick={onFinish}>
+            スキップ
+          </button>
+        )}
       </div>
-      <div className="tutorial-container" style={{ padding: "40px 20px", textAlign: "center", display: "flex", flexDirection: "column", flex: 1, backgroundColor: "#f9fafb" }}>
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>
-          <div style={{ fontSize: "72px", marginBottom: "24px" }}>{slides[step].icon}</div>
-          <h2 style={{ fontSize: "22px", fontWeight: 700, marginBottom: "16px", color: "#333" }}>{slides[step].title}</h2>
-          <p style={{ fontSize: "16px", color: "#666", lineHeight: "1.6", whiteSpace: "pre-wrap" }}>{slides[step].desc}</p>
+      <div
+        className="tutorial-container"
+        onTouchStart={(e) => {
+          touchStartX.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          const start = touchStartX.current;
+          touchStartX.current = null;
+          const end = e.changedTouches[0]?.clientX;
+          if (start == null || end == null) return;
+          const dx = end - start;
+          if (dx < -50 && !isLast) goNext();
+          else if (dx > 50) goPrev();
+        }}
+      >
+        <div className="tutorial-step-label">
+          使い方 {step + 1} / {slides.length}
         </div>
-        
-        <div className="tutorial-dots" style={{ display: "flex", justifyContent: "center", gap: "8px", marginBottom: "40px" }}>
-          {slides.map((_, i) => (
-            <div key={i} style={{ width: "10px", height: "10px", borderRadius: "5px", backgroundColor: i === step ? "#0066cc" : "#ddd", transition: "background-color 0.3s" }} />
+        <div className="tutorial-slide" key={slide.key}>
+          <div className="tutorial-icon" aria-hidden="true">
+            {slide.icon}
+          </div>
+          <h2 className="tutorial-title">{slide.title}</h2>
+          <div className="tutorial-body">{slide.body}</div>
+        </div>
+
+        <div className="tutorial-dots" role="tablist" aria-label="使い方のページ">
+          {slides.map((sl, i) => (
+            <button
+              key={sl.key}
+              type="button"
+              role="tab"
+              aria-selected={i === step}
+              aria-label={`${i + 1}枚目`}
+              className={`tutorial-dot ${i === step ? "active" : ""}`}
+              onClick={() => setStep(i)}
+            />
           ))}
         </div>
 
-        <div style={{ marginBottom: "20px" }}>
-          <button 
-            type="button"
-            className="btn btn-primary btn-lg" 
-            style={{ width: "100%", padding: "16px", borderRadius: "30px", fontSize: "18px", fontWeight: "bold", boxShadow: "0 4px 12px rgba(0,102,204,0.2)" }}
-            onClick={() => {
-              if (step < slides.length - 1) setStep(step + 1);
-              else onFinish();
-            }}
-          >
-            {step < slides.length - 1 ? "次へ" : "回答をはじめる！"}
+        <div className="tutorial-actions">
+          {step > 0 && (
+            <button type="button" className="btn btn-outline tutorial-back" onClick={goPrev}>
+              戻る
+            </button>
+          )}
+          <button type="button" className="btn btn-primary tutorial-next" onClick={goNext}>
+            {isLast ? "回答をはじめる" : "次へ"}
           </button>
         </div>
       </div>
     </div>
   );
 };
-
 
 export const RespondentApp: React.FC<RespondentAppProps> = ({
   initialCampaignSlug,
@@ -726,7 +817,15 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   const [selectedSlug] = useState<string>(initialCampaignSlug || "kamata-spot-v1");
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
   const [preScreen, setPreScreen] = useState<"TOP" | "CONSENT">("TOP");
-  const [tutorialDone, setTutorialDone] = useState<boolean>(false);
+  const [tutorialDone, setTutorialDone] = useState<boolean>(() => {
+    try {
+      return (
+        window.localStorage.getItem(tutorialKeyForSlug(initialCampaignSlug || "kamata-spot-v1")) === "1"
+      );
+    } catch {
+      return false;
+    }
+  });
   const [session, setSession] = useState<SessionView | null>(null);
   const [savedResumeToken, setSavedResumeToken] = useState<string | null>(() => {
     try {
@@ -1663,7 +1762,19 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   // =========================================================================
   const shouldShowTutorial = session.state === "INTERVIEWING" && !tutorialDone && (!session.spot_survey || session.spot_survey.entries.length === 0);
   if (shouldShowTutorial) {
-    return <TutorialSlides onFinish={() => setTutorialDone(true)} />;
+    return (
+      <TutorialSlides
+        minPoints={session.spot_survey?.min_complete_points ?? 30}
+        onFinish={() => {
+          setTutorialDone(true);
+          try {
+            window.localStorage.setItem(tutorialKeyForSlug(selectedSlug), "1");
+          } catch {
+            // ストレージが使えない環境では、この画面を閉じるだけにする
+          }
+        }}
+      />
+    );
   }
 
   // =========================================================================
@@ -1690,7 +1801,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
 
   const earnedPts = sp?.earned_points ?? 0;
   const targetPts = sp?.target_points ?? 18;
-  const minPts = sp?.min_complete_points ?? 15;
+  const minPts = sp?.min_complete_points ?? 30;
   const pct = Math.min(100, Math.round((earnedPts / Math.max(1, targetPts)) * 100));
   const canComplete = earnedPts >= minPts || (session.is_employee_simulation && earnedPts >= 1);
 
@@ -1767,7 +1878,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
           </div>
           <div className="spot-goal-caption-row">
             <span>
-              スポット評価 <strong>+1pt</strong> ／ AI追い質問回答 <strong>+1pt</strong>
+              スポット評価 <strong>+1pt</strong> ／ 自由回答 <strong>+2pt</strong> ／ 追い質問 <strong>+1pt</strong>
             </span>
             <span>
               {earnedPts >= minPts
@@ -2043,7 +2154,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
               {(sp?.entries || []).map((ent, idx) => (
                 <div key={ent.entry_id} className="spot-history-item">
                   <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--accent)" }}>
-                    #{idx + 1}（+1pt）{ent.spot_name}{" "}
+                    #{idx + 1}（+{ent.points_awarded || 1}pt）{ent.spot_name}{" "}
                     {ent.rating === "SUNNY"
                       ? "☀️晴れ"
                       : ent.rating === "CLOUDY"

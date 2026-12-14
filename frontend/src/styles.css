@@ -2573,3 +2573,153 @@ body {
   padding: 16px;
   box-shadow: var(--shadow-lg);
 }
+
+/* =========================================================================
+   初回チュートリアル（2026-12-11 刷新）
+   ========================================================================= */
+.tutorial-skip {
+  font-size: 0.85rem;
+}
+.tutorial-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+  background: var(--surface-subtle);
+  touch-action: pan-y;
+}
+.tutorial-step-label {
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+.tutorial-slide {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  max-width: 420px;
+  width: 100%;
+  margin: 0 auto;
+  animation: tutorial-fade-in 0.25s ease-out;
+}
+@keyframes tutorial-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tutorial-slide {
+    animation: none;
+  }
+}
+.tutorial-icon {
+  font-size: 64px;
+  line-height: 1;
+  margin-bottom: 18px;
+}
+.tutorial-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.45;
+  margin: 0 0 14px;
+  color: var(--text);
+}
+.tutorial-body {
+  font-size: 1rem;
+  line-height: 1.75;
+  color: #444;
+  text-align: left;
+}
+.tutorial-body p {
+  margin: 0 0 10px;
+}
+.tutorial-body strong {
+  color: var(--text);
+}
+.tutorial-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+  background: #ffffff;
+  border: 1px solid var(--border-light);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.tutorial-weather-demo {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.tutorial-weather-chip {
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 2px solid;
+  background: #ffffff;
+}
+.tutorial-weather-chip.sunny {
+  border-color: #16a34a;
+  background: #f0fdf4;
+}
+.tutorial-weather-chip.cloudy {
+  border-color: #d97706;
+  background: #fffbeb;
+}
+.tutorial-weather-chip.rainy {
+  border-color: #2563eb;
+  background: #eff6ff;
+}
+.tutorial-dots {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin: 16px 0;
+}
+.tutorial-dot {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.tutorial-dot::after {
+  content: "";
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  background: var(--border);
+  transition: background-color 0.2s;
+}
+.tutorial-dot.active::after {
+  background: var(--primary);
+}
+.tutorial-actions {
+  display: flex;
+  gap: 10px;
+}
+.tutorial-actions .btn {
+  min-height: 52px;
+  border-radius: 999px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.tutorial-back {
+  flex: 0 0 34%;
+}
+.tutorial-next {
+  flex: 1;
+}

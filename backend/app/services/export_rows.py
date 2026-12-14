@@ -261,9 +261,9 @@ _WEATHER_SHORT_JA: Dict[str, str] = {
     "RAINY": "☔雨",
 }
 _KIND_LABEL_JA: Dict[str, str] = {
-    "SPOT_EVAL": "スポット評価(+1pt)",
-    "ITEM_EVAL": "項目評価(+1pt)",
-    "FOLLOWUP_ANSWER": "追い質問回答(+1pt)",
+    "SPOT_EVAL": "スポット評価",
+    "ITEM_EVAL": "自由回答",
+    "FOLLOWUP_ANSWER": "追い質問回答",
 }
 
 
@@ -314,7 +314,7 @@ def build_sheet_rows(
             lat_val = ent.get("lat")
             lng_val = ent.get("lng")
             rating_col = _WEATHER_LABEL_JA.get(rating, "💬追い質問回答" if kind == "FOLLOWUP_ANSWER" else "")
-            kind_col = _KIND_LABEL_JA.get(kind, "スポット評価(+1pt)")
+            kind_col = f"{_KIND_LABEL_JA.get(kind, 'スポット評価')}(+{pts}pt)"
             prefix = f"【{_WEATHER_SHORT_JA[rating]}｜{spot_name}】" if rating in _WEATHER_SHORT_JA and spot_name else (
                 f"【💬追い質問｜{spot_name}】" if kind == "FOLLOWUP_ANSWER" and spot_name else ""
             )

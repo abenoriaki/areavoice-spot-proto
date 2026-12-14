@@ -354,7 +354,15 @@ class InterviewOrchestrator:
         return self.repo.count_completed_sessions(camp.campaign_id) < limit
 
     def with_accepting_flag(self, camp: CampaignRecord) -> CampaignRecord:
-        return camp.model_copy(update={"accepting_responses": camp.status == "OPEN" and self.is_accepting_responses(camp)})
+        # 画面に出す「完了に必要なポイント数」は、実際の完了判定（SPOT_MIN_COMPLETE_POINTS）に合わせる
+        spot_min = max(5, int(settings.SPOT_MIN_COMPLETE_POINTS or 30))
+        policy = camp.interview_policy.model_copy(update={"min_substantive_turns_for_base": spot_min})
+        return camp.model_copy(
+            update={
+                "accepting_responses": camp.status == "OPEN" and self.is_accepting_responses(camp),
+                "interview_policy": policy,
+            }
+        )
 
     def start_session(self, req: SessionStartRequest) -> SessionStartResponse:
         lookup_key = (req.campaign_id or req.public_slug or "CAMP-KAMATA-SPOT-V1").strip()
@@ -490,7 +498,7 @@ class InterviewOrchestrator:
 
         if current_state in (SessionState.CONSENTED, SessionState.PROFILING):
             memory = _parse_working_memory(srow.get("working_memory_json"))
-            spot_state = init_spot_survey_state(sanitized)
+            spot_state = init_spot_survey_state(sanitized, seed=session_id)
             memory.spot_survey_state = spot_state
             first_topic_code = spot_state.active_topic_code
             try:

@@ -108,7 +108,9 @@ def resolve_zone_map_center(profile: Optional[RespondentProfileInput], brief: Ar
     return (brief.center_lat, brief.center_lng)
 
 
-def build_spot_themes(profile: Optional[RespondentProfileInput]) -> List[SpotThemeSpec]:
+def build_spot_themes(
+    profile: Optional[RespondentProfileInput], seed: Optional[str] = None
+) -> List[SpotThemeSpec]:
     stages = set(profile.child_school_stages or []) if profile else set()
     has_preschool = "PRESCHOOL" in stages
     has_elem = "ELEMENTARY" in stages
@@ -122,6 +124,23 @@ def build_spot_themes(profile: Optional[RespondentProfileInput]) -> List[SpotThe
     has_pets = profile.has_pets if profile and hasattr(profile, "has_pets") else False
 
     is_childcare_or_grad_woman = gender_female and (has_kids_any or age in ("40S", "50S", "60S", "70_PLUS"))
+
+    # 学校テーマは「その段階の子がいる人」だけに出す（小学生だけの家庭に中学校は聞かない）。
+    # 子どもはいるが段階が未回答の場合のみ、取りこぼし防止で両方出す。
+    elem_count = int(getattr(profile, "elementary_children_count", 0) or 0) if profile else 0
+    jh_count = int(getattr(profile, "junior_high_children_count", 0) or 0) if profile else 0
+    stage_unknown = has_kids_any and not stages and elem_count == 0 and jh_count == 0
+    cur_elem = has_elem or elem_count > 0 or bool(profile and profile.elementary_schools) or stage_unknown
+    cur_jh = has_jh or jh_count > 0 or bool(profile and profile.junior_high_schools) or stage_unknown
+    # 子どもが高校生以上でも、周辺の小中学校に通っていた場合は「通っていた学校」として聞く
+    past_schools = list(profile.past_local_schools or []) if profile else []
+    attended_past = bool(profile and profile.attended_local_school_in_past)
+    past_elem = attended_past and (not past_schools or any("小" in x for x in past_schools))
+    past_jh = attended_past and (not past_schools or any("中" in x for x in past_schools))
+    show_elem = cur_elem or past_elem
+    show_jh = cur_jh or past_jh
+    elem_verb = "通っている" if cur_elem else "通っていた"
+    jh_verb = "通っている" if cur_jh else "通っていた"
 
     themes: List[SpotThemeSpec] = []
 
@@ -349,15 +368,15 @@ def build_spot_themes(profile: Optional[RespondentProfileInput]) -> List[SpotThe
             )
         )
 
-    # 14. 子育て - 小学校 (子育て世帯 MUST)
-    if has_elem or has_kids_any:
+    # 14. 子育て - 小学校 (小学生の子がいる世帯 MUST)
+    if show_elem:
         themes.append(
             SpotThemeSpec(
                 topic_code="ELEMENTARY_SCHOOL_FREE",
                 short_label="🎒 小学校",
-                title="お子さんが通っている小学校",
+                title=f"お子さんが{elem_verb}小学校",
                 mode="ITEM_CARDS",
-                prompt_ja="通っている小学校についてお聞きします。お子さんが通っている小学校は、どんな学校だと感じていますか？通わせてみての感想を教えてください。",
+                prompt_ja=f"{elem_verb}小学校についてお聞きします。お子さんが{elem_verb}小学校は、どんな学校だと感じていますか？通わせてみての感想を教えてください。",
                 sub_hint_ja="自由回答",
                 recommended_points=2,
                 requires_map_pin=False,
@@ -372,15 +391,15 @@ def build_spot_themes(profile: Optional[RespondentProfileInput]) -> List[SpotThe
             )
         )
 
-    # 15. 子育て - 中学校 (子育て世帯 MUST)
-    if has_jh or has_kids_any:
+    # 15. 子育て - 中学校 (中学生の子がいる世帯 MUST)
+    if show_jh:
         themes.append(
             SpotThemeSpec(
                 topic_code="JUNIOR_HIGH_SCHOOL_FREE",
                 short_label="🏫 中学校",
-                title="お子さんが通っている中学校",
+                title=f"お子さんが{jh_verb}中学校",
                 mode="ITEM_CARDS",
-                prompt_ja="通っている中学校についてお聞きします。どんな学校だと感じていますか？通わせてみての感想を教えてください。",
+                prompt_ja=f"{jh_verb}中学校についてお聞きします。どんな学校だと感じていますか？通わせてみての感想を教えてください。",
                 sub_hint_ja="自由回答",
                 recommended_points=2,
                 requires_map_pin=False,
@@ -410,23 +429,11 @@ def build_spot_themes(profile: Optional[RespondentProfileInput]) -> List[SpotThe
             )
         )
 
-    import random
-    # シャッフルや間引き処理（MUST以外を適度に絞る）
-    # MUST: MEDICAL_CLINICS, REASON_FOR_LIVING (住まい), 子育て世帯なら小学校、中学校、公園
-    must_codes = {"MEDICAL_CLINICS", "REASON_FOR_LIVING", "ELEMENTARY_SCHOOL_FREE", "JUNIOR_HIGH_SCHOOL_FREE", "CHILDCARE_PARKS_DINING"}
-    
-    must_themes = [t for t in themes if t.topic_code in must_codes]
-    optional_themes = [t for t in themes if t.topic_code not in must_codes]
-    
-    # Optionalなテーマから6つ程度をランダムピックして、全体で10テーマ強（20-25pt相当）にする
-    random.seed(profile.session_id if profile else 42)
-    selected_optionals = random.sample(optional_themes, min(len(optional_themes), 7))
-    
-    final_themes = must_themes + selected_optionals
-    # 元の順序を維持
-    ordered_final = [t for t in themes if t in final_themes]
-    
-    return ordered_final
+    # 2026-12-11方針：ランダム間引きはしない。属性で決まるテーマ（ペット・通勤・子育て・学校）を
+    # 含め、該当するテーマはすべて出す。所要時間は SPOT_MIN_COMPLETE_POINTS（途中で完了できる点数）で
+    # 調整する。seed は互換のため受け取るだけ。
+    del seed
+    return themes
 
 
 def _ensure_preset_drafts_for_topic(state: SpotSurveyState, topic_code: str) -> None:
@@ -461,8 +468,10 @@ def _ensure_preset_drafts_for_topic(state: SpotSurveyState, topic_code: str) -> 
         )
 
 
-def init_spot_survey_state(profile: RespondentProfileInput) -> SpotSurveyState:
-    themes = build_spot_themes(profile)
+def init_spot_survey_state(
+    profile: RespondentProfileInput, seed: Optional[str] = None
+) -> SpotSurveyState:
+    themes = build_spot_themes(profile, seed=seed)
     first_topic = themes[0].topic_code if themes else "SHOPPING_ERRANDS"
     target_pts = max(10, int(settings.SPOT_TARGET_POINTS or 18))
     min_pts = max(5, min(target_pts, int(settings.SPOT_MIN_COMPLETE_POINTS or 15)))
@@ -634,7 +643,7 @@ class SpotEvalService:
         profile = self.repo.get_profile(session_id) or RespondentProfileInput()
         wm = _parse_wm_from_srow(srow)
         if wm.spot_survey_state is None:
-            wm.spot_survey_state = init_spot_survey_state(profile)
+            wm.spot_survey_state = init_spot_survey_state(profile, seed=session_id)
         return srow, camp, profile, wm, wm.spot_survey_state
 
     def _recompute_points_and_rewards(
@@ -1015,7 +1024,7 @@ class SpotEvalService:
             f"「{entry.spot_name}」は主にどんな時間帯や場面で使いますか？もし「良いけれどここだけは少し惜しい」という点があればあわせて教えてください。",
         )
 
-    async def te_spot_card(
+    async def evaluate_spot_card(
         self,
         session_id: str,
         req: SpotEvaluateRequest,
@@ -1053,7 +1062,11 @@ class SpotEvalService:
             self._persist_spot_state(session_id, srow, camp, profile, wm, state)
             raise InterviewAppError(
                 ErrorCode.VALIDATION_ERROR,
-                "評価の理由やコメントをもう少し具体的（5文字以上）に入力してください。",
+                (
+                    "評価の理由やコメントをもう少し具体的（5文字以上）に入力してください。"
+                    if requires_rating
+                    else "ご回答をもう少し具体的（5文字以上）に入力してください。"
+                ),
                 400,
             )
         wm.last_turn_short_warning = False
@@ -1115,6 +1128,12 @@ class SpotEvalService:
             map_pins=[pin_obj] if pin_obj else [],
         )
 
+        # 自由回答（天気評価なし）は文章量が多いので 2pt、スポット評価は 1pt
+        entry_points = (
+            max(1, int(settings.SPOT_ITEM_EVAL_POINTS or 2))
+            if is_item_card and not requires_rating
+            else 1
+        )
         entry = SpotEvaluatedEntry(
             entry_id=f"ENT-{uuid.uuid4().hex[:10].upper()}",
             topic_code=theme.topic_code,
@@ -1128,7 +1147,7 @@ class SpotEvalService:
             question_text=theme.prompt_ja,
             comment_text=clean_comment,
             input_modality=req.input_modality,
-            points_awarded=1,
+            points_awarded=entry_points,
             turn_id=ans_turn.turn_id,
             created_at=now_iso,
         )
@@ -1144,9 +1163,9 @@ class SpotEvalService:
             card.match_status = "NO_PIN_NEEDED" if is_item_card else ("MATCHED" if pin_obj else "NO_PIN_NEEDED")
             card.saved_entry_id = entry.entry_id
 
-        # 最後のアドバイス項目以外は、AI相槌＋1ポイント換算の追い質問を生成（上限40ptまで課金保護）
+        # 最後のアドバイス項目以外は、AI相槌＋1ポイント換算の追い質問を生成（上限60ptまで課金保護）
         total_pts_now = sum(int(e.points_awarded or 1) for e in state.entries)
-        if theme.topic_code != "NEWCOMER_ADVICE" and total_pts_now < 40:
+        if theme.topic_code != "NEWCOMER_ADVICE" and total_pts_now < 60:
             same_topic = [e for e in state.entries if e.topic_code == theme.topic_code]
             empathy, followup_q = await self._generate_ai_followup(profile, theme, entry, same_topic)
             state.pending_followup = SpotPendingFollowup(
@@ -1165,7 +1184,7 @@ class SpotEvalService:
             ai_msg = f"{empathy}\n{followup_q}"
         else:
             state.pending_followup = None
-            ai_msg = f"「{clean_name}」のご評価ありがとうございます！（+1ポイント獲得！）"
+            ai_msg = f"「{clean_name}」のご回答ありがとうございます！（+{entry_points}ポイント獲得！）"
 
         state.last_mascot_message = ai_msg
         wm.spot_survey_state = state
