@@ -2723,3 +2723,10 @@ body {
 .tutorial-next {
   flex: 1;
 }
+
+/* Google 地図上のスポットチップ（OverlayView） */
+.spot-gmap-chip-wrap {
+  position: absolute;
+  white-space: nowrap;
+  pointer-events: none;
+}

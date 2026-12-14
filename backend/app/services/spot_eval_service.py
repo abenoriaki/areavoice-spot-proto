@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import asyncio
 import logging
 import re
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.config import settings
+from app.services.external_place_lookup import search_google_place_candidates
 from app.core.errors import ErrorCode, InterviewAppError
 from app.schemas.interview import (
     AreaBrief,
@@ -72,7 +74,18 @@ _SPLIT_DELIM_RE = re.compile(
     r"(?:[\n\r、，,・／/]+|\s+(?:と|や|あと|それと|および)\s+|(?<=[ァ-ヶー一-龠々A-Za-z0-9])(?:と|や|あと|それと)(?=[ァ-ヶー一-龠々A-Za-z0-9]))"
 )
 _TRAILING_FILLER_RE = re.compile(
-    r"(?:によく行きます|に行きます|に行く|を使います|を使う|かな|とか|など|です|ます|ですね|ますね|くらい|ぐらい)+$"
+    r"(?:(?:とか|など|なんか|には|へは|に|を|で|が|は)?(?:よく|たまに|いつも|週末|毎日)?(?:行きます|行ってます|行く|使います|使ってます|使う|利用してます|利用します)(?:ね|よ)?"
+    r"|とか|など|なんか|かな|です|ます|ですね|ますね|くらい|ぐらい)+$"
+)
+# 空白・句点での分割（音声入力は「マルエツ オーケー 西友」のように空白区切りになりやすい）
+_SPACE_SPLIT_RE = re.compile(r"[\s\u3000。．！？!?]+")
+# 空白で区切っても前の名前の一部とみなす語（「まいばすけっと 蒲田駅前店」「マルエツ 西口」）
+# 「大田区立 蒲田小学校」「株式会社 〇〇」のように、次の語とつながる前置きの語
+_NAME_PREFIX_RE = re.compile(r"(?:区立|市立|都立|県立|国立|私立|町立|株式会社|医療法人|社会福祉法人|学校法人)$")
+_BRANCH_SUFFIX_RE = re.compile(
+    r"^(?:[^\sの]{0,10}(?:店|支店|本店|号店|号館|館)"  # 蒲田駅前店・西口店・本店・2号館
+    r"|(?:東|西|南|北|中央)?口|駅前|駅|[0-9０-９一二三四五六七八九十]+丁目"  # 西口・駅前・5丁目
+    r"|クリニック|医院|病院|歯科|歯科医院|内科|小児科|皮膚科|眼科|耳鼻科|整骨院|接骨院|薬局|保育園|幼稚園|公園|小学校|中学校)$"  # 名前の後ろに空白を挟んだ一般名
 )
 _LEADING_FILLER_RE = re.compile(r"^(?:えっと|あのー|あの|よく行くのは|普段は|あとは|それと|次に|近所の|近くの)+")
 
@@ -497,9 +510,11 @@ def _normalize_mention_text(raw: str) -> str:
     s = (raw or "").strip()
     s = _LEADING_FILLER_RE.sub("", s).strip()
     s = _TRAILING_FILLER_RE.sub("", s).strip()
-    low = s.lower()
     for alias, canonical in _BRAND_NORMALIZATION_MAP:
-        if alias.lower() in low or alias in s:
+        if alias == canonical or canonical.lower() in s.lower():
+            # 既に正式名が入っている場合は置換しない（「まいばすけっと」→「まいばすけっとけっと」防止）
+            continue
+        if alias.lower() in s.lower():
             s = re.sub(re.escape(alias), canonical, s, flags=re.I)
     return s.strip(" 　「」『』（）()・、。")
 
@@ -578,14 +593,67 @@ def _match_place_against_dictionary(
     return ("NEEDS_PIN" if requires_map_pin else "NO_PIN_NEEDED", None, [])
 
 
-def split_raw_spot_mentions(raw_input: str) -> List[str]:
-    parts = [p.strip() for p in _SPLIT_DELIM_RE.split(raw_input or "") if p and p.strip()]
+def _split_on_spaces_keep_branches(part: str) -> List[str]:
+    """空白・句点で分けつつ、「蒲田駅前店」のような支店名は直前の名前にくっつける."""
+    tokens = [t for t in _SPACE_SPLIT_RE.split(part) if t]
+    merged: List[str] = []
+    for tok in tokens:
+        if merged and (_BRANCH_SUFFIX_RE.match(tok) or _NAME_PREFIX_RE.search(merged[-1])):
+            merged[-1] = f"{merged[-1]} {tok}"
+        else:
+            merged.append(tok)
+    return merged
+
+
+def _split_by_known_names(part: str, known_names: List[str]) -> List[str]:
+    """「マルエツオーケー」のように区切りなしで続けて書かれた場合、辞書の名前で切り分ける."""
+    compact = re.sub(r"\s+", "", part)
+    if len(compact) < 4 or not known_names:
+        return [part]
+    hits: List[Tuple[int, int, str]] = []
+    for name in sorted({n for n in known_names if len(n) >= 2}, key=len, reverse=True):
+        start = 0
+        while True:
+            idx = compact.find(name, start)
+            if idx < 0:
+                break
+            if not any(idx < e and idx + len(name) > b for b, e, _ in hits):
+                hits.append((idx, idx + len(name), name))
+            start = idx + len(name)
+    if len(hits) < 2:
+        return [part]
+    hits.sort()
+    covered = sum(e - b for b, e, _ in hits)
+    # 辞書名で全体のほとんど（8割以上）が説明できる時だけ分割する
+    if covered < len(compact) * 0.8:
+        return [part]
+    return [n for _, _, n in hits]
+
+
+def split_raw_spot_mentions(raw_input: str, known_names: Optional[List[str]] = None) -> List[str]:
+    known = [n for n in (known_names or []) if n]
+    known_compact = {re.sub(r"[\s\u3000]+", "", n) for n in known}
     cleaned: List[str] = []
-    for p in parts:
-        norm = _normalize_mention_text(p)
-        if norm and len(norm) <= 60 and norm not in cleaned:
-            cleaned.append(norm)
+    for p in _SPLIT_DELIM_RE.split(raw_input or ""):
+        if not p or not p.strip():
+            continue
+        compact = re.sub(r"[\s\u3000]+", "", p.strip())
+        # 空白を除くと辞書の名前そのもの（「東邦大学医療センター 大森病院」等）なら分けない
+        pieces = [p.strip()] if compact and compact in known_compact else _split_on_spaces_keep_branches(p.strip())
+        for q in pieces:
+            for r in _split_by_known_names(q, known):
+                norm = _normalize_mention_text(r)
+                if norm and len(norm) <= 60 and norm not in cleaned:
+                    cleaned.append(norm)
     return cleaned[:8]
+
+
+def _looks_like_sentence(mention: str) -> bool:
+    """名前ではなく文章っぽい（AIで場所名を取り出した方がよい）かどうか."""
+    m = mention or ""
+    return len(m) >= 14 or any(
+        k in m for k in ("行って", "使って", "たり", "ので", "けど", "から", "よく", "には", "へは", "ている", "てる")
+    )
 
 
 def _scrub_text_and_flags(raw: str) -> Tuple[str, bool, List[str]]:
@@ -765,14 +833,16 @@ class SpotEvalService:
             theme = state.themes[0]
         state.active_topic_code = theme.topic_code
 
-        mentions = split_raw_spot_mentions(cleaned_input)
-        # 長めの自然文（「駅前のマルエツによく行って、週末はオーケーに行きます」等）はAI抽出も併用
-        if len(cleaned_input) >= 16 and len(mentions) <= 1 and any(
-            particle in cleaned_input for particle in ("て、", "たり", "には", "へは", "行って", "使って")
-        ):
+        known_names: List[str] = []
+        for kp in camp.area_brief.known_places:
+            known_names.extend(n.strip() for n in [kp.name, kp.brand_group, *(kp.aliases or [])] if n and n.strip())
+        mentions = split_raw_spot_mentions(cleaned_input, known_names)
+        # 文章で書かれた場合（「駅前のマルエツによく行って、週末はオーケーに行きます」等）はAIで場所名を取り出す
+        if any(_looks_like_sentence(m) for m in mentions):
             ai_names = await self.gateway.extract_spot_names(theme.prompt_ja, [cleaned_input])
-            if ai_names:
-                mentions = [_normalize_mention_text(n) for n in ai_names if _normalize_mention_text(n)]
+            ai_mentions = [_normalize_mention_text(n) for n in ai_names if _normalize_mention_text(n)]
+            if ai_mentions:
+                mentions = list(dict.fromkeys(ai_mentions))[:8]
 
         if not mentions:
             mentions = [_normalize_mention_text(cleaned_input)[:50]]
@@ -785,14 +855,40 @@ class SpotEvalService:
         added_count = 0
         flagged_count = 0
 
-        new_cards: List[SpotDraftCard] = []
-        for m in mentions:
-            if not m:
-                continue
-            status, matched_place, cands = _match_place_against_dictionary(
-                m, camp.area_brief.known_places, theme.requires_map_pin
+        # 地域辞書と照合し、辞書にない場所は Google Places で候補を探す（APIキー設定時のみ）
+        matches = [
+            (m, *_match_place_against_dictionary(m, camp.area_brief.known_places, theme.requires_map_pin))
+            for m in mentions
+            if m
+        ]
+        gmaps_key = (settings.GOOGLE_MAPS_API_KEY or "").strip()
+        google_hits: Dict[str, List[Dict[str, Any]]] = {}
+        unknown = [m for m, st, _, _ in matches if st == "NEEDS_PIN"]
+        if gmaps_key and unknown:
+            c_lat, c_lng = resolve_zone_map_center(profile, camp.area_brief)
+            results = await asyncio.gather(
+                *(search_google_place_candidates(m, c_lat, c_lng, gmaps_key) for m in unknown),
+                return_exceptions=True,
             )
-            display_name = matched_place.name if matched_place else m
+            for m, res in zip(unknown, results):
+                if isinstance(res, list) and res:
+                    google_hits[m] = res
+
+        new_cards: List[SpotDraftCard] = []
+        for m, status, matched_place, cands in matches:
+            g = google_hits.get(m) or []
+            g_single = g[0] if len(g) == 1 else None
+            if len(g) > 1:
+                status = "AMBIGUOUS"
+                cands = [
+                    DisambiguationCandidate(
+                        place_id=c["place_id"], name=c["name"], location_hint=c["address"], lat=c["lat"], lng=c["lng"]
+                    )
+                    for c in g
+                ]
+            elif g_single:
+                status = "MATCHED"
+            display_name = matched_place.name if matched_place else (g_single["name"] if g_single else m)
             if display_name.lower() in existing_names:
                 continue
             existing_names.add(display_name.lower())
@@ -807,6 +903,8 @@ class SpotEvalService:
                 subtitle=(
                     f"📍 地域辞書一致：{matched_place.location_hint or matched_place.category}"
                     if matched_place
+                    else f"📍 Google地図で見つかりました：{g_single['address']}（違う場合は地図をタップして直せます）"
+                    if g_single
                     else (
                         "📍 複数店舗があります — 下の候補から選ぶか地図をタップしてください"
                         if status == "AMBIGUOUS"
@@ -820,9 +918,9 @@ class SpotEvalService:
                 placeholder="この場所の☀️良い点・☁️微妙な点・☔改善してほしい理由などを自由にお書きください",
                 requires_weather_rating=True,
                 match_status=status,
-                place_id=matched_place.place_id if matched_place else None,
-                lat=matched_place.lat if matched_place else None,
-                lng=matched_place.lng if matched_place else None,
+                place_id=matched_place.place_id if matched_place else (g_single["place_id"] if g_single else None),
+                lat=matched_place.lat if matched_place else (g_single["lat"] if g_single else None),
+                lng=matched_place.lng if matched_place else (g_single["lng"] if g_single else None),
                 candidates=cands,
             )
             new_cards.append(card)

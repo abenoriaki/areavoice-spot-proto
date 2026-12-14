@@ -23,6 +23,9 @@ import {
 declare global {
   interface Window {
     L?: any;
+    google?: any;
+    gm_authFailure?: () => void;
+    __areavoiceGmapsInit?: () => void;
   }
 }
 
@@ -112,6 +115,52 @@ function ensureLeafletLoaded(): Promise<any> {
     script.onerror = () => reject(new Error("地図ライブラリの読込に失敗しました"));
     document.head.appendChild(script);
   });
+}
+
+// ---- Google 地図（キーがあれば Google、無い・読み込めない場合は OpenStreetMap） ----
+let publicMapConfigPromise: Promise<{ engine: "google" | "osm"; key: string }> | null = null;
+function loadPublicMapConfig(): Promise<{ engine: "google" | "osm"; key: string }> {
+  if (!publicMapConfigPromise) {
+    publicMapConfigPromise = interviewApi
+      .getPublicConfig()
+      .then((cfg) => {
+        const key = (cfg?.google_maps_api_key || "").trim();
+        return { engine: key && cfg?.map_engine === "google" ? ("google" as const) : ("osm" as const), key };
+      })
+      .catch(() => ({ engine: "osm" as const, key: "" }));
+  }
+  return publicMapConfigPromise;
+}
+
+let googleMapsAuthFailed = false;
+let googleMapsLoadPromise: Promise<any> | null = null;
+function ensureGoogleMapsLoaded(apiKey: string): Promise<any> {
+  if (googleMapsAuthFailed) return Promise.reject(new Error("Google地図のキーが使えません"));
+  if (window.google?.maps?.Map) return Promise.resolve(window.google);
+  if (googleMapsLoadPromise) return googleMapsLoadPromise;
+  googleMapsLoadPromise = new Promise((resolve, reject) => {
+    window.__areavoiceGmapsInit = () => resolve(window.google);
+    const script = document.createElement("script");
+    script.id = "google-maps-js";
+    script.src =
+      "https://maps.googleapis.com/maps/api/js?key=" +
+      encodeURIComponent(apiKey) +
+      "&language=ja&region=JP&loading=async&callback=__areavoiceGmapsInit";
+    script.async = true;
+    script.onerror = () => {
+      googleMapsLoadPromise = null;
+      reject(new Error("Google地図の読み込みに失敗しました"));
+    };
+    document.head.appendChild(script);
+  });
+  return googleMapsLoadPromise;
+}
+
+function pinStyleForCard(c: SpotDraftCard): { emoji: string; bg: string } {
+  if (c.rating === "SUNNY") return { emoji: "☀️", bg: "#16a34a" };
+  if (c.rating === "CLOUDY") return { emoji: "☁️", bg: "#d97706" };
+  if (c.rating === "RAINY") return { emoji: "☔", bg: "#2563eb" };
+  return { emoji: "📍", bg: "#dc2626" };
 }
 
 let activeRecorderStopFn: (() => void) | null = null;
@@ -226,7 +275,7 @@ interface SpotZoomMapProps {
   onMapTap: (lat: number, lng: number) => void;
 }
 
-const SpotZoomMap: React.FC<SpotZoomMapProps> = ({
+const OsmSpotMap: React.FC<SpotZoomMapProps> = ({
   centerLat,
   centerLng,
   defaultZoom,
@@ -398,6 +447,223 @@ const SpotZoomMap: React.FC<SpotZoomMapProps> = ({
       />
     </div>
   );
+};
+
+const SpotMapHeader: React.FC<{
+  pinTargetCard: SpotDraftCard | null;
+  directAddMode: boolean;
+  expanded: boolean;
+  caption: string;
+  onToggleExpand: () => void;
+  onStartDirectAdd: () => void;
+  onCancelMapMode: () => void;
+}> = ({ pinTargetCard, directAddMode, expanded, caption, onToggleExpand, onStartDirectAdd, onCancelMapMode }) => {
+  if (pinTargetCard) {
+    return (
+      <div className="spot-map-tap-banner">
+        <span>
+          👆 地図上の<strong>「{pinTargetCard.spot_name}」</strong>のあたりをタップしてピンを立ててください
+        </span>
+        <button type="button" className="subtle-link-btn" onClick={onCancelMapMode}>
+          キャンセル
+        </button>
+      </div>
+    );
+  }
+  if (directAddMode) {
+    return (
+      <div className="spot-map-tap-banner">
+        <span>👆 評価したいお店・公園・道の場所を地図上でタップしてください</span>
+        <button type="button" className="subtle-link-btn" onClick={onCancelMapMode}>
+          キャンセル
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="spot-map-toolbar">
+      <span className="spot-map-caption">{caption}</span>
+      <div style={{ display: "flex", gap: 6 }}>
+        <button type="button" className="spot-mini-btn" onClick={onStartDirectAdd}>
+          ＋ 地図タップで追加
+        </button>
+        <button type="button" className="spot-mini-btn" onClick={onToggleExpand}>
+          {expanded ? "地図を標準に▴" : "地図を大きく▾"}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const GoogleSpotMap: React.FC<SpotZoomMapProps & { apiKey: string; onUnavailable: () => void }> = ({
+  apiKey,
+  onUnavailable,
+  centerLat,
+  centerLng,
+  defaultZoom,
+  cards,
+  pinTargetCard,
+  directAddMode,
+  expanded,
+  onToggleExpand,
+  onStartDirectAdd,
+  onCancelMapMode,
+  onMapTap,
+}) => {
+  const mapDivRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<any>(null);
+  const overlaysRef = useRef<any[]>([]);
+  const [ready, setReady] = useState(false);
+  const tapCallbackRef = useRef(onMapTap);
+  tapCallbackRef.current = onMapTap;
+  const unavailableRef = useRef(onUnavailable);
+  unavailableRef.current = onUnavailable;
+  const isTapActive = Boolean(pinTargetCard) || directAddMode;
+  const tapActiveRef = useRef(isTapActive);
+  tapActiveRef.current = isTapActive;
+
+  useEffect(() => {
+    let cancelled = false;
+    // キーの制限（許可していないURL）などで認証に失敗したら OpenStreetMap に切り替える
+    window.gm_authFailure = () => {
+      googleMapsAuthFailed = true;
+      unavailableRef.current();
+    };
+    void ensureGoogleMapsLoaded(apiKey)
+      .then((google) => {
+        if (cancelled || !mapDivRef.current || mapRef.current) return;
+        const map = new google.maps.Map(mapDivRef.current, {
+          center: { lat: centerLat, lng: centerLng },
+          zoom: Math.max(16, defaultZoom),
+          clickableIcons: false,
+          gestureHandling: "greedy",
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: false,
+        });
+        map.addListener("click", (ev: any) => {
+          const lat = Number(ev?.latLng?.lat?.());
+          const lng = Number(ev?.latLng?.lng?.());
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+          if (tapActiveRef.current) tapCallbackRef.current(lat, lng);
+        });
+        mapRef.current = map;
+        setReady(true);
+      })
+      .catch(() => {
+        if (!cancelled) unavailableRef.current();
+      });
+    return () => {
+      cancelled = true;
+      overlaysRef.current.forEach((o) => o.setMap(null));
+      overlaysRef.current = [];
+      mapRef.current = null;
+    };
+  }, []);
+
+  // ピン（評価に応じた色と名前のチップ）を描画する
+  useEffect(() => {
+    const google = window.google;
+    const map = mapRef.current;
+    if (!ready || !google || !map) return;
+    overlaysRef.current.forEach((o) => o.setMap(null));
+    overlaysRef.current = [];
+    const pinned = cards.filter(
+      (c) => typeof c.lat === "number" && typeof c.lng === "number" && c.entry_kind === "SPOT_EVAL",
+    );
+    class ChipOverlay extends google.maps.OverlayView {
+      private el: HTMLDivElement;
+      private pos: any;
+      constructor(pos: any, el: HTMLDivElement) {
+        super();
+        this.pos = pos;
+        this.el = el;
+      }
+      onAdd() {
+        this.getPanes()?.overlayMouseTarget.appendChild(this.el);
+      }
+      draw() {
+        const pt = this.getProjection()?.fromLatLngToDivPixel(this.pos);
+        if (!pt) return;
+        this.el.style.left = `${pt.x - 16}px`;
+        this.el.style.top = `${pt.y - 28}px`;
+      }
+      onRemove() {
+        this.el.remove();
+      }
+    }
+    pinned.forEach((c) => {
+      const { emoji, bg } = pinStyleForCard(c);
+      const wrap = document.createElement("div");
+      wrap.className = "spot-gmap-chip-wrap";
+      const chip = document.createElement("div");
+      chip.className = "spot-map-pin-chip";
+      chip.style.background = bg;
+      const e1 = document.createElement("span");
+      e1.textContent = emoji;
+      const e2 = document.createElement("span");
+      e2.className = "spot-map-pin-label";
+      e2.textContent = c.spot_name.slice(0, 18);
+      chip.append(e1, e2);
+      wrap.appendChild(chip);
+      const ov = new ChipOverlay(new google.maps.LatLng(c.lat, c.lng), wrap);
+      ov.setMap(map);
+      overlaysRef.current.push(ov);
+    });
+    if (pinned.length > 0 && !isTapActive && pinned[0].lat && pinned[0].lng) {
+      map.panTo({ lat: pinned[0].lat, lng: pinned[0].lng });
+    }
+  }, [cards, isTapActive, ready]);
+
+  useEffect(() => {
+    const google = window.google;
+    if (mapRef.current && google) {
+      window.setTimeout(() => google.maps.event.trigger(mapRef.current, "resize"), 120);
+    }
+  }, [expanded]);
+
+  return (
+    <div className={`spot-map-card ${isTapActive ? "is-tap-mode" : ""}`}>
+      <SpotMapHeader
+        pinTargetCard={pinTargetCard}
+        directAddMode={directAddMode}
+        expanded={expanded}
+        caption="🗺️ ご近所マップ（見つかった場所は自動でピン／見つからない場所はタップで指定）"
+        onToggleExpand={onToggleExpand}
+        onStartDirectAdd={onStartDirectAdd}
+        onCancelMapMode={onCancelMapMode}
+      />
+      <div ref={mapDivRef} className="spot-leaflet-box" style={{ height: expanded ? 350 : 235 }} />
+    </div>
+  );
+};
+
+/** 地図エンジンの切り替え：Google 用キーがあれば Google 地図、無ければ・失敗したら OpenStreetMap */
+const SpotZoomMap: React.FC<SpotZoomMapProps> = (props) => {
+  const [engine, setEngine] = useState<"loading" | "google" | "osm">("loading");
+  const [key, setKey] = useState("");
+  useEffect(() => {
+    let alive = true;
+    void loadPublicMapConfig().then((cfg) => {
+      if (!alive) return;
+      setKey(cfg.key);
+      setEngine(cfg.engine === "google" && !googleMapsAuthFailed ? "google" : "osm");
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (engine === "loading") {
+    return (
+      <div className="spot-map-card">
+        <div className="spot-leaflet-box" style={{ height: props.expanded ? 350 : 235 }} />
+      </div>
+    );
+  }
+  if (engine === "google") {
+    return <GoogleSpotMap {...props} apiKey={key} onUnavailable={() => setEngine("osm")} />;
+  }
+  return <OsmSpotMap {...props} />;
 };
 
 interface SpotCardEditorProps {

@@ -77,7 +77,10 @@ class InterviewSettings(BaseSettings):
     GEMINI_API_BASE: str = "https://generativelanguage.googleapis.com/v1beta"
 
     # Interactive Map Pin Picker (未設定時は OpenStreetMap / Leaflet に自動フォールバック)
+    # サーバー側の Places API（New）検索用。ブラウザには絶対に渡さない
     GOOGLE_MAPS_API_KEY: str = ""
+    # ブラウザで Google 地図を表示する用（HTTPリファラー制限をかけた別キー）。空なら OpenStreetMap 表示
+    GOOGLE_MAPS_BROWSER_API_KEY: str = ""
 
     # Database
     INTERVIEW_DB_BACKEND: str = "sqlite"

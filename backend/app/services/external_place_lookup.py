@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
@@ -360,6 +360,72 @@ async def _query_google_places_text(
     except Exception as exc:
         logger.debug("Google Places lookup skipped for %s: %s", query, type(exc).__name__)
     return None
+
+
+async def search_google_place_candidates(
+    query: str,
+    center_lat: float,
+    center_lng: float,
+    api_key: str,
+    radius_m: float = 3000.0,
+    max_results: int = 3,
+) -> List[Dict[str, Any]]:
+    """地域辞書にないスポット名を Google Places Text Search (New) で探し、地図ピン候補を返す.
+
+    対象エリア中心から半径 radius_m（既定3km）の範囲を優先して検索する。失敗時は空リスト。
+    戻り値: [{"place_id", "name", "address", "lat", "lng"}, ...]
+    """
+    q = (query or "").strip()
+    if not q or not api_key:
+        return []
+    headers = {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": api_key,
+        "X-Goog-FieldMask": "places.id,places.displayName,places.formattedAddress,places.location",
+    }
+    payload = {
+        "textQuery": q,
+        "languageCode": "ja",
+        "regionCode": "JP",
+        "maxResultCount": max(1, min(int(max_results), 5)),
+        "locationBias": {
+            "circle": {
+                "center": {"latitude": center_lat, "longitude": center_lng},
+                "radius": float(radius_m),
+            }
+        },
+    }
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            resp = await client.post(
+                "https://places.googleapis.com/v1/places:searchText", headers=headers, json=payload
+            )
+        if resp.status_code != 200:
+            logger.info("Google Places candidates HTTP %s for %s", resp.status_code, q)
+            return []
+        out: List[Dict[str, Any]] = []
+        for pl in resp.json().get("places") or []:
+            loc = pl.get("location") or {}
+            lat, lng = loc.get("latitude"), loc.get("longitude")
+            if lat is None or lng is None:
+                continue
+            # エリアから極端に遠い候補（同名の別地域の店など）は除外する
+            if _haversine_meters(center_lat, center_lng, float(lat), float(lng)) > radius_m * 2:
+                continue
+            addr = re.sub(r"^日本、(〒\d{3}-\d{4}\s*)?", "", pl.get("formattedAddress") or "")
+            out.append(
+                {
+                    "place_id": f"gplace:{pl.get('id') or ''}",
+                    "name": ((pl.get("displayName") or {}).get("text") or q)[:80],
+                    "address": addr[:120],
+                    "lat": float(lat),
+                    "lng": float(lng),
+                }
+            )
+        return out[:max_results]
+    except Exception as exc:  # ネットワーク不調時は辞書外扱いのまま（地図タップで指定）
+        logger.debug("Google Places candidates skipped for %s: %s", q, type(exc).__name__)
+        return []
 
 
 async def _query_osm_nominatim(

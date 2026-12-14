@@ -333,3 +333,48 @@ async def test_full_30pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
     finally:
         settings.SHEETS_WEBHOOK_URL = orig_url
         settings.SHEETS_WEBHOOK_SECRET = orig_sec
+
+
+def test_split_raw_spot_mentions_handles_spaces_and_concatenation() -> None:
+    from app.services.spot_eval_service import split_raw_spot_mentions
+
+    known = ["マルエツ", "オーケー", "西友"]
+    assert split_raw_spot_mentions("マルエツ オーケー 西友", known) == ["マルエツ", "オーケー", "西友"]
+    assert split_raw_spot_mentions("マルエツ　オーケー", known) == ["マルエツ", "オーケー"]
+    assert split_raw_spot_mentions("マルエツオーケー", known) == ["マルエツ", "オーケー"]
+    assert split_raw_spot_mentions("マルエツ、オーケーとかよく行きます", known) == ["マルエツ", "オーケー"]
+    assert split_raw_spot_mentions("まいばすけっと 蒲田駅前店", known) == ["まいばすけっと 蒲田駅前店"]
+    assert split_raw_spot_mentions("大田区立 蒲田小学校", known) == ["大田区立 蒲田小学校"]
+
+
+def test_unknown_spot_uses_google_places_when_key_is_set(monkeypatch) -> None:
+    import app.services.spot_eval_service as svc
+
+    client, _repo = _build_isolated_client()
+    monkeypatch.setattr(svc.settings, "GOOGLE_MAPS_API_KEY", "test-key")
+
+    async def fake_search(query, lat, lng, key, **kw):
+        if query == "ひまわり歯科":
+            return [{"place_id": "gplace:abc", "name": "ひまわり歯科医院", "address": "東京都大田区蒲田5丁目", "lat": 35.562, "lng": 139.716}]
+        if query == "スタバ":
+            return [
+                {"place_id": "gplace:s1", "name": "スターバックス 蒲田東口店", "address": "蒲田4丁目", "lat": 35.561, "lng": 139.718},
+                {"place_id": "gplace:s2", "name": "スターバックス グランデュオ蒲田店", "address": "蒲田7丁目", "lat": 35.562, "lng": 139.716},
+            ]
+        return []
+
+    monkeypatch.setattr(svc, "search_google_place_candidates", fake_search)
+    sid = client.post("/api/v2/sessions/start", json={"public_slug": "kamata-spot-v1"}).json()["session_id"]
+    client.post(f"/api/v2/sessions/{sid}/consent", json={})
+    client.post(f"/api/v2/sessions/{sid}/profile", json={"age_band": "30S", "gender": "FEMALE", "household_type": "SINGLE"})
+    view = client.post(
+        f"/api/v2/sessions/{sid}/spot/parse",
+        json={"topic_code": "MEDICAL_CLINICS", "raw_input": "ひまわり歯科 スタバ 謎の店"},
+    ).json()
+    cards = {c["raw_mention"]: c for c in view["spot_survey"]["draft_cards"] if c["entry_kind"] == "SPOT_EVAL"}
+    assert cards["ひまわり歯科"]["match_status"] == "MATCHED"
+    assert cards["ひまわり歯科"]["spot_name"] == "ひまわり歯科医院"
+    assert cards["ひまわり歯科"]["lat"] == 35.562
+    assert cards["スタバ"]["match_status"] == "AMBIGUOUS"
+    assert len(cards["スタバ"]["candidates"]) == 2
+    assert cards["謎の店"]["match_status"] == "NEEDS_PIN"

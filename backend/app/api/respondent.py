@@ -42,7 +42,8 @@ _MAX_AUDIO_BYTES = 12 * 1024 * 1024  # 12MB
 
 @router.get("/public-config")
 def get_public_frontend_config() -> Dict[str, Any]:
-    gmaps_key = (settings.GOOGLE_MAPS_API_KEY or "").strip()
+    # サーバー用キー（GOOGLE_MAPS_API_KEY）は公開しない。地図表示用の制限付きキーだけを返す
+    gmaps_key = (settings.GOOGLE_MAPS_BROWSER_API_KEY or "").strip()
     return {
         "google_maps_api_key": gmaps_key,
         "map_engine": "google" if gmaps_key else "osm_leaflet",
