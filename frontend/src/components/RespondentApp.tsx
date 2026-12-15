@@ -67,7 +67,8 @@ function storageKeyForSlug(slug: string): string {
   return `${RESUME_KEY_PREFIX}${slug}`;
 }
 function tutorialKeyForSlug(slug: string): string {
-  return `areavoice_spot_tutorial_seen_${slug}`;
+  // v2: ポイント・ボーナスのページを追加したので、以前見た人にももう一度出す
+  return `areavoice_spot_tutorial_seen_v2_${slug}`;
 }
 
 function doneKeyForSlug(slug: string): string {
@@ -1121,9 +1122,10 @@ const SpotPointsPanel: React.FC<{
   );
 };
 
-const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number }> = ({
+const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number; finishLabel?: string }> = ({
   onFinish,
   minPoints,
+  finishLabel = "回答をはじめる",
 }) => {
   const [step, setStep] = React.useState(0);
   const touchStartX = React.useRef<number | null>(null);
@@ -1272,7 +1274,7 @@ const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number }> = ({
             </button>
           )}
           <button type="button" className="btn btn-primary tutorial-next" onClick={goNext}>
-            {isLast ? "回答をはじめる" : "次へ"}
+            {isLast ? finishLabel : "次へ"}
           </button>
         </div>
       </div>
@@ -1290,6 +1292,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   const [selectedSlug] = useState<string>(initialCampaignSlug || "kamata-spot-v1");
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
   const [preScreen, setPreScreen] = useState<"TOP" | "CONSENT">("TOP");
+  const [helpOpen, setHelpOpen] = useState(false);
   const [tutorialDone, setTutorialDone] = useState<boolean>(() => {
     try {
       return (
@@ -2238,12 +2241,17 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   // =========================================================================
   // Screen 3.5: 初回チュートリアル（スライド3枚）
   // =========================================================================
-  const shouldShowTutorial = session.state === "INTERVIEWING" && !tutorialDone && (!session.spot_survey || session.spot_survey.entries.length === 0);
+  // 初めての人には自動で出す。回答の途中でも「使い方」ボタンからいつでも見返せる
+  const shouldShowTutorial =
+    session.state === "INTERVIEWING" &&
+    (helpOpen || (!tutorialDone && (!session.spot_survey || session.spot_survey.entries.length === 0)));
   if (shouldShowTutorial) {
     return (
       <TutorialSlides
         minPoints={session.spot_survey?.min_complete_points ?? 30}
+        finishLabel={helpOpen ? "回答にもどる" : "回答をはじめる"}
         onFinish={() => {
+          setHelpOpen(false);
           setTutorialDone(true);
           try {
             window.localStorage.setItem(tutorialKeyForSlug(selectedSlug), "1");
@@ -2453,6 +2461,13 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         {errorMsg && <div className="error-banner compact-err">{errorMsg}</div>}
 
         <div className="rq-tools-row">
+          <button
+            type="button"
+            className={`rq-help-btn ${showMemo ? "" : "push"}`}
+            onClick={() => setHelpOpen(true)}
+          >
+            ？ 使い方
+          </button>
           {showMemo && (
             <button type="button" className="rq-memo-btn" onClick={() => setMemoOpen(true)}>
               📝 メモ

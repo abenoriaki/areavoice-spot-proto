@@ -3815,3 +3815,16 @@ body {
   padding-top: 8px;
 }
 .tutorial-reward-row.is-total strong { font-size: 20px; }
+.rq-help-btn {
+  border: 1.5px solid #cfd8e3;
+  background: #fff;
+  color: #1f2a37;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.rq-help-btn.push { margin-right: auto; }
+.rq-help-btn:focus-visible { outline: 2px solid #2a9fd8; outline-offset: 2px; }
