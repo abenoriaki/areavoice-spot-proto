@@ -1092,6 +1092,27 @@ class SpotEvalService:
         self._persist_spot_state(session_id, srow, camp, profile, wm, state)
         return build_view_fn(session_id)
 
+    @staticmethod
+    def _pick_followup_target(state: SpotSurveyState, topic_code: str) -> Optional[SpotEvaluatedEntry]:
+        """追い質問の対象を1件選ぶ：まだ追い質問をしていない回答のうち、☔→☁️→☀️の順、同じなら新しいもの."""
+        asked = {
+            e.parent_entry_id
+            for e in state.entries
+            if e.entry_kind == "FOLLOWUP_ANSWER" and e.parent_entry_id
+        }
+        if state.pending_followup:
+            asked.add(state.pending_followup.parent_entry_id)
+        pool = [
+            e for e in state.entries
+            if e.topic_code == topic_code and e.entry_kind != "FOLLOWUP_ANSWER" and e.entry_id not in asked
+        ]
+        if not pool:
+            return None
+        order = {"RAINY": 0, "CLOUDY": 1, "SUNNY": 2}
+        indexed = list(enumerate(pool))
+        indexed.sort(key=lambda t: (order.get(t[1].rating or "", 3), -t[0]))
+        return indexed[0][1]
+
     async def _generate_ai_followup(
         self,
         profile: RespondentProfileInput,
@@ -1318,19 +1339,25 @@ class SpotEvalService:
             card.match_status = "NO_PIN_NEEDED" if is_item_card else ("MATCHED" if pin_obj else "NO_PIN_NEEDED")
             card.saved_entry_id = entry.entry_id
 
-        # 最後のアドバイス項目以外は、AI相槌＋1ポイント換算の追い質問を生成（上限60ptまで課金保護）
+        # AIの追い質問は、このテーマのカードをすべて評価し終えてから1問だけ出す（2026-12-15方針）。
+        # まだ未評価のカードが残っている間は出さない。上限60ptまで課金保護。
         total_pts_now = sum(int(e.points_awarded or 1) for e in state.entries)
-        if theme.topic_code != "NEWCOMER_ADVICE" and total_pts_now < 60:
+        open_cards_left = [
+            c for c in state.draft_cards
+            if c.topic_code == theme.topic_code and not c.saved_entry_id
+        ]
+        target = self._pick_followup_target(state, theme.topic_code) if not open_cards_left else None
+        if theme.topic_code != "NEWCOMER_ADVICE" and total_pts_now < 60 and target is not None:
             same_topic = [e for e in state.entries if e.topic_code == theme.topic_code]
-            empathy, followup_q = await self._generate_ai_followup(profile, theme, entry, same_topic)
+            empathy, followup_q = await self._generate_ai_followup(profile, theme, target, same_topic)
             state.pending_followup = SpotPendingFollowup(
                 followup_id=f"FUP-{uuid.uuid4().hex[:10].upper()}",
-                parent_entry_id=entry.entry_id,
+                parent_entry_id=target.entry_id,
                 topic_code=theme.topic_code,
-                spot_name=clean_name,
-                place_id=eff_place_id,
-                lat=eff_lat,
-                lng=eff_lng,
+                spot_name=target.spot_name,
+                place_id=target.place_id,
+                lat=target.lat,
+                lng=target.lng,
                 empathy_text=empathy,
                 question_text=followup_q,
                 point_value=1,
@@ -1338,7 +1365,8 @@ class SpotEvalService:
             )
             ai_msg = f"{empathy}\n{followup_q}"
         else:
-            state.pending_followup = None
+            if not open_cards_left:
+                state.pending_followup = None
             ai_msg = f"「{clean_name}」のご回答ありがとうございます！（+{entry_points}ポイント獲得！）"
 
         state.last_mascot_message = ai_msg

@@ -345,3 +345,39 @@ def submit_employee_sim_feedback(
         severity=req.severity,
         comment_text=req.comment_text,
     )
+
+
+class TestMemoRequest(BaseModel):
+    comment_text: str = Field(..., min_length=1, max_length=1000)
+    topic_code: str = Field(default="", max_length=60)
+    topic_label: str = Field(default="", max_length=80)
+
+
+@router.post("/sessions/{session_id}/test-memo", response_model=TurnFlagRecord)
+def submit_test_memo(
+    session_id: str,
+    req: TestMemoRequest,
+    orch: InterviewOrchestrator = Depends(get_orchestrator),
+) -> TurnFlagRecord:
+    """社内テスト用メモ。回答画面の「メモ」ボタンから、気づいたことをセッションの直近のやりとりに紐づけて残す.
+
+    保存先は QA 用のフラグ（管理画面のセッション詳細・フラグCSVで読める）。回答データ（シート・本体連携）には入らない。
+    """
+    orch.repo.get_session_raw(session_id)  # セッションが無ければ SESSION_NOT_FOUND
+    turns = orch.repo.list_turns(session_id)
+    if not turns:
+        raise InterviewAppError(
+            ErrorCode.SESSION_STATE_CONFLICT,
+            "メモは、最初の質問が表示されてから残せます。",
+            status_code=409,
+        )
+    latest = turns[-1]
+    prefix = f"[{req.topic_label or req.topic_code}] " if (req.topic_label or req.topic_code) else ""
+    return orch.repo.add_turn_flag(
+        session_id=session_id,
+        turn_id=latest.turn_id,
+        reviewer_name="社内テストメモ",
+        issue_tags=[],
+        severity="MINOR",
+        comment_text=(prefix + req.comment_text.strip())[:1000],
+    )

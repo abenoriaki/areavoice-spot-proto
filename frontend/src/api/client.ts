@@ -314,6 +314,21 @@ export const interviewApi = {
       10000,
     ),
 
+  /** 社内テスト用メモ（QA用フラグとして保存。回答データには入らない） */
+  submitTestMemo: (
+    sessionId: string,
+    payload: { comment_text: string; topic_code?: string; topic_label?: string },
+  ) =>
+    fetchJsonWithTimeout<Record<string, unknown>>(
+      `/api/v2/sessions/${sessionId}/test-memo`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+      10000,
+    ),
+
   spotParse: (
     sessionId: string,
     payload: {

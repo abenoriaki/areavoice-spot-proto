@@ -772,6 +772,8 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
   const [modality, setModality] = useState<"TEXT" | "VOICE_TRANSCRIBED">("TEXT");
   const [isEditingSaved, setIsEditingSaved] = useState(!card.saved_entry_id);
   const [micTarget, setMicTarget] = useState<"name" | "comment">("comment");
+  const [ratingAlert, setRatingAlert] = useState(false);
+  const ratingRowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setSpotName(nameOverride ?? (card.spot_name === PLACEHOLDER_MAP_NAME ? "" : card.spot_name));
@@ -869,7 +871,12 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
       {requiresWeather && (
         <>
           <div className="rq-rating-caption">評価を選んでください</div>
-          <div className="rq-rating-row" role="radiogroup" aria-label="評価">
+          <div
+            ref={ratingRowRef}
+            className={`rq-rating-row ${ratingAlert && !rating ? "is-missing" : ""}`}
+            role="radiogroup"
+            aria-label="評価"
+          >
             {ratingOptions.map((o) => (
               <button
                 key={o.key}
@@ -877,7 +884,10 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
                 role="radio"
                 aria-checked={rating === o.key}
                 className={`rq-rating-btn ${o.key.toLowerCase()} ${rating === o.key ? "selected" : ""}`}
-                onClick={() => setRating(o.key)}
+                onClick={() => {
+                  setRating(o.key);
+                  setRatingAlert(false);
+                }}
               >
                 <span className="rq-rating-icon">{o.icon}</span>
                 <span className="rq-rating-label">{o.label}</span>
@@ -914,11 +924,34 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
         type="button"
         className="rq-decide-btn"
         disabled={busy || needsPin}
-        onClick={() => onSaveCard(card, spotName || card.spot_name, rating, comment, modality)}
+        onClick={() => {
+          // 晴れ・曇り・雨を選ばずに決定しようとしたら、選ぶよう促す
+          if (requiresWeather && !rating) {
+            setRatingAlert(true);
+            ratingRowRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+            return;
+          }
+          onSaveCard(card, spotName || card.spot_name, rating, comment, modality);
+        }}
       >
         <span>{busy ? "保存しています..." : card.saved_entry_id ? "変更を保存" : requiresWeather ? "この評価で決定" : "この回答で決定"}</span>
         {!card.saved_entry_id && <small>+{cardPoints}pt</small>}
       </button>
+
+      {ratingAlert && !rating && (
+        <div className="modal-backdrop" onClick={() => setRatingAlert(false)}>
+          <div className="modal-panel rq-dialog" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="rq-alert-icons" aria-hidden="true">☀️ ☁️ ☔</div>
+            <h3>評価を選んでください</h3>
+            <p>
+              「{spotName || card.spot_name}」の印象を、<strong>よい・ふつう・だめ</strong>の3つから1つ選んでから決定してください。
+            </p>
+            <button type="button" className="rq-primary-btn" onClick={() => setRatingAlert(false)}>
+              評価を選ぶ
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -1174,6 +1207,20 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   const [inputTab, setInputTab] = useState<"name" | "map">("name");
   const [pinNames, setPinNames] = useState<Record<string, string>>({});
   const [exitDialog, setExitDialog] = useState<"pause" | "quit" | null>(null);
+  // 社内テスト用メモ：社員テストセッション、または URL に ?tester=1 を付けて開いた端末で表示する
+  const [isTesterDevice] = useState<boolean>(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("tester");
+      if (q === "1") window.localStorage.setItem("areavoice_spot_tester", "1");
+      if (q === "0") window.localStorage.removeItem("areavoice_spot_tester");
+      return window.localStorage.getItem("areavoice_spot_tester") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [memoOpen, setMemoOpen] = useState(false);
+  const [memoText, setMemoText] = useState("");
+  const [memoNotice, setMemoNotice] = useState<string | null>(null);
 
   // 完了・謝礼申請フォーム
   const [rewardEmail, setRewardEmail] = useState<string>("");
@@ -1392,8 +1439,11 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
       stopMascotSpeech();
     } else {
       unlockAudioForMobile();
-      if (session?.spot_survey?.last_mascot_message) {
-        void speakMascotMessage(session.session_id, session.spot_survey.last_mascot_message);
+      // ONにしたときは、今表示している質問を読み上げる
+      const sp0 = session?.spot_survey;
+      const th = sp0?.themes.find((t) => t.topic_code === sp0.active_topic_code);
+      if (session && th?.prompt_ja) {
+        void speakMascotMessage(session.session_id, th.prompt_ja);
       }
     }
   };
@@ -1404,11 +1454,15 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
       stopMascotSpeech();
       return;
     }
-    const msg = session.spot_survey?.last_mascot_message || "";
-    if (!msg || lastAutoSpokenMsgRef.current === msg) return;
-    lastAutoSpokenMsgRef.current = msg;
-    void speakMascotMessage(session.session_id, msg);
-  }, [session?.session_id, session?.spot_survey?.last_mascot_message, session?.state, voiceOutputEnabled]);
+    // 自動の読み上げは「最初の質問」の1回だけ（2026-12-15方針）。以降は吹き出しをタップしたときだけ読む
+    const sp0 = session.spot_survey;
+    const firstTheme = sp0?.themes?.[0];
+    if (!sp0 || !firstTheme || sp0.active_topic_code !== firstTheme.topic_code) return;
+    const key = `${session.session_id}:first-question`;
+    if (lastAutoSpokenMsgRef.current === key) return;
+    lastAutoSpokenMsgRef.current = key;
+    void speakMascotMessage(session.session_id, firstTheme.prompt_ja);
+  }, [session?.session_id, session?.spot_survey?.active_topic_code, session?.state, voiceOutputEnabled]);
 
   const currentCampaign =
     campaigns.find((c) => c.public_slug === selectedSlug || c.campaign_id === selectedSlug) ||
@@ -2051,6 +2105,25 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
     }
   };
 
+  const showMemo = Boolean(session.is_employee_simulation) || isTesterDevice;
+  const submitMemo = async () => {
+    const text = memoText.trim();
+    if (!text) return;
+    try {
+      await interviewApi.submitTestMemo(session.session_id, {
+        comment_text: text,
+        topic_code: activeTheme.topic_code,
+        topic_label: stripLeadingEmoji(activeTheme.short_label),
+      });
+      setMemoText("");
+      setMemoOpen(false);
+      setMemoNotice("メモを保存しました");
+      window.setTimeout(() => setMemoNotice(null), 2500);
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : "メモを保存できませんでした。");
+    }
+  };
+
   const leaveToTop = (forgetResume: boolean) => {
     stopMascotSpeech();
     if (forgetResume) {
@@ -2151,6 +2224,12 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         {errorMsg && <div className="error-banner compact-err">{errorMsg}</div>}
 
         <div className="rq-tools-row">
+          {showMemo && (
+            <button type="button" className="rq-memo-btn" onClick={() => setMemoOpen(true)}>
+              📝 メモ
+            </button>
+          )}
+          {memoNotice && <span className="rq-memo-notice">{memoNotice}</span>}
           {onOpenQa && (
             <button type="button" className="subtle-link-btn" onClick={onOpenQa}>
               管理
@@ -2457,6 +2536,38 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
           インタビューをやめる
         </button>
       </div>
+
+      {memoOpen && (
+        <div className="modal-backdrop" onClick={() => setMemoOpen(false)}>
+          <div className="modal-panel rq-dialog" onClick={(e) => e.stopPropagation()}>
+            <h3>テストメモ</h3>
+            <p className="rq-memo-context">
+              「{stripLeadingEmoji(activeTheme.short_label)}」の画面についてのメモとして保存します。回答データには入りません。
+            </p>
+            <textarea
+              className="rq-reason-input"
+              rows={5}
+              autoFocus
+              placeholder="気づいたこと・直してほしいことを書いてください"
+              value={memoText}
+              onChange={(e) => setMemoText(e.target.value)}
+            />
+            <VoiceMicButton
+              sessionId={session.session_id}
+              compact
+              labelIdle="声で入力"
+              onError={setErrorMsg}
+              onTranscribed={(txt) => setMemoText((prev) => (prev ? `${prev}\n${txt}` : txt))}
+            />
+            <button type="button" className="rq-primary-btn" disabled={!memoText.trim()} onClick={() => void submitMemo()}>
+              メモを保存する
+            </button>
+            <button type="button" className="rq-outline-btn" onClick={() => setMemoOpen(false)}>
+              閉じる
+            </button>
+          </div>
+        </div>
+      )}
 
       {exitDialog && (
         <div className="modal-backdrop" onClick={() => setExitDialog(null)}>

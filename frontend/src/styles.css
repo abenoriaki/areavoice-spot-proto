@@ -3606,3 +3606,51 @@ body {
   line-height: 1.75;
   color: #3d4756;
 }
+
+/* 評価の選び忘れ */
+.rq-rating-row.is-missing .rq-rating-btn {
+  border-color: #e0a800;
+  background: #fffbea;
+}
+.rq-rating-row.is-missing {
+  animation: rq-nudge 0.4s ease;
+}
+@keyframes rq-nudge {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rq-rating-row.is-missing { animation: none; }
+}
+.rq-alert-icons {
+  font-size: 1.6rem;
+  text-align: center;
+  letter-spacing: 6px;
+}
+.rq-dialog h3 + p strong {
+  color: var(--rq-ink, #1f2a37);
+}
+
+/* 社内テスト用メモ */
+.rq-memo-btn {
+  margin-right: auto;
+  border: 1.5px dashed #c38b00;
+  background: #fffbea;
+  color: #7a5800;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.rq-memo-notice {
+  font-size: 0.72rem;
+  color: #15803d;
+  font-weight: 700;
+}
+.rq-memo-context {
+  font-size: 0.8rem !important;
+  color: #5b6676 !important;
+}

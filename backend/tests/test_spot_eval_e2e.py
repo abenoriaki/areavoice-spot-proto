@@ -169,6 +169,11 @@ async def test_full_30pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
     )
     assert bad.status_code == 400
 
+    # 追い質問は「テーマ内のカードをすべて評価し終えてから」出るので、ほかの未評価カードは削除しておく
+    for c in parsed["spot_survey"]["draft_cards"]:
+        if c["topic_code"] == "SHOPPING_EVERYDAY" and c["card_id"] != unpinned["card_id"]:
+            client.post(f"/api/v2/sessions/{sid}/spot/delete-card", json={"card_id": c["card_id"]})
+
     # 地図ピン指定後に保存（電話番号PII混入テストも兼ねる）→ +1pt ＆ 冪等リプレイ防止
     client.post(
         f"/api/v2/sessions/{sid}/spot/pin",
@@ -395,3 +400,54 @@ def test_collapse_same_site_candidates() -> None:
         {"place_id": "2", "name": "セブン-イレブン 大森西5丁目店", "address": "", "lat": 35.5645, "lng": 139.7310},
     ]
     assert len(_collapse_same_site(seven)) == 2
+
+
+
+def test_followup_waits_until_all_cards_in_theme_are_rated() -> None:
+    client, _repo = _build_isolated_client()
+    sid = client.post("/api/v2/sessions/start", json={"public_slug": "kamata-spot-v1"}).json()["session_id"]
+    client.post(f"/api/v2/sessions/{sid}/consent", json={})
+    client.post(f"/api/v2/sessions/{sid}/profile", json={"age_band": "40S", "gender": "MALE", "household_type": "COUPLE"})
+    view = client.post(
+        f"/api/v2/sessions/{sid}/spot/parse",
+        json={"topic_code": "SHOPPING_EVERYDAY", "raw_input": "西友、オーケー"},
+    ).json()
+    cards = [c for c in view["spot_survey"]["draft_cards"] if c["topic_code"] == "SHOPPING_EVERYDAY"]
+    for i, c in enumerate(cards):
+        if c.get("lat") is None:
+            client.post(f"/api/v2/sessions/{sid}/spot/pin", json={"card_id": c["card_id"], "lat": 35.562, "lng": 139.716 + i * 0.001})
+    ratings = ["SUNNY", "RAINY"]
+    for i, c in enumerate(cards):
+        view = client.post(
+            f"/api/v2/sessions/{sid}/spot/evaluate",
+            json={
+                "client_turn_id": f"turn-wait-{i}",
+                "card_id": c["card_id"],
+                "topic_code": "SHOPPING_EVERYDAY",
+                "spot_name": c["spot_name"],
+                "rating": ratings[i],
+                "comment": "品揃えは良いけれど夕方はレジがとても混みます",
+            },
+        ).json()
+        assert "spot_survey" in view, view
+        if i < len(cards) - 1:
+            assert view["spot_survey"]["pending_followup"] is None
+    fup = view["spot_survey"]["pending_followup"]
+    assert fup is not None
+    # ☔の回答が優先して追い質問の対象になる
+    assert fup["spot_name"] == cards[1]["spot_name"]
+
+
+def test_test_memo_is_saved_as_qa_flag() -> None:
+    client, repo = _build_isolated_client()
+    sid = client.post("/api/v2/sessions/start", json={"public_slug": "kamata-spot-v1"}).json()["session_id"]
+    client.post(f"/api/v2/sessions/{sid}/consent", json={})
+    client.post(f"/api/v2/sessions/{sid}/profile", json={"age_band": "40S", "gender": "MALE", "household_type": "COUPLE"})
+    client.post(f"/api/v2/sessions/{sid}/spot/parse", json={"topic_code": "SHOPPING_EVERYDAY", "raw_input": "西友"})
+    r = client.post(
+        f"/api/v2/sessions/{sid}/test-memo",
+        json={"comment_text": "候補の並び順が分かりにくい", "topic_label": "普段のお買い物"},
+    )
+    assert r.status_code == 200, r.text
+    flags = [f for f in repo.list_turn_flags() if f["session_id"] == sid]
+    assert flags and flags[0]["comment_text"].startswith("[普段のお買い物] 候補の並び順")
