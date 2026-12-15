@@ -451,6 +451,11 @@ class SpotSurveyState(BaseModel):
     target_points: int = 18
     min_complete_points: int = 15
     earned_points: int = 0
+    # 2か所目以降のスポット評価で入るボーナス（30pt達成者のみ謝礼に加算）
+    bonus_points: int = 0
+    bonus_max_points: int = 10
+    bonus_max_per_theme: int = 3
+    bonus_yen_per_point: int = 50
     active_topic_code: str = "SHOPPING_ERRANDS"
     attended_local_school_in_past: Optional[bool] = None
     past_local_schools: List[str] = Field(default_factory=list)

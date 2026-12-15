@@ -288,6 +288,11 @@ export interface SpotSurveyState {
   target_points: number;
   min_complete_points: number;
   earned_points: number;
+  /** 2か所目以降のスポット評価で入るボーナス（30pt達成者のみ謝礼に加算） */
+  bonus_points?: number;
+  bonus_max_points?: number;
+  bonus_max_per_theme?: number;
+  bonus_yen_per_point?: number;
   active_topic_code: string;
   attended_local_school_in_past?: boolean | null;
   past_local_schools?: string[];

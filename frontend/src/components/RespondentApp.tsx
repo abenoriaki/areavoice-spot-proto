@@ -754,6 +754,10 @@ interface SpotRatingCardProps {
   nameOverride?: string;
   /** このカードを決定すると入るポイント（テーマで最初の決定のときだけ。0なら表示しない） */
   pointsOnDecide: number;
+  /** 2か所目以降で入るボーナス（円）。0なら表示しない */
+  bonusYenOnDecide: number;
+  /** 理由の最低文字数（2か所目以降は短めでOK） */
+  minChars: number;
   onStartPinTarget: (cardId: string) => void;
   onSelectCandidate: (card: SpotDraftCard, cand: DisambiguationCandidate) => void;
   /** 保存できたら null、できなければエラー文を返す */
@@ -769,6 +773,7 @@ interface SpotRatingCardProps {
 }
 
 const MIN_COMMENT_CHARS = 30;
+const MIN_COMMENT_CHARS_EXTRA = 15;
 function countChars(text: string): number {
   return (text || "").replace(/[\s\u3000]/g, "").length;
 }
@@ -784,6 +789,8 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
   busy,
   nameOverride,
   pointsOnDecide,
+  bonusYenOnDecide,
+  minChars,
   onStartPinTarget,
   onSelectCandidate,
   onSaveCard,
@@ -814,7 +821,7 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
   const needsPin =
     !isItemCard && requiresMapPin && (typeof card.lat !== "number" || typeof card.lng !== "number");
   const commentChars = countChars(comment);
-  const charsLeft = Math.max(0, MIN_COMMENT_CHARS - commentChars);
+  const charsLeft = Math.max(0, minChars - commentChars);
   const ratingOptions: { key: SpotWeatherRating; icon: string; label: string }[] = [
     { key: "SUNNY", icon: "☀️", label: "よい・好き" },
     { key: "CLOUDY", icon: "☁️", label: "ふつう・まあまあ" },
@@ -938,7 +945,7 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
       />
       <div className={`rq-char-count ${charsLeft > 0 ? "is-short" : "is-ok"}`}>
         {charsLeft > 0
-          ? `あと ${charsLeft} 文字（${MIN_COMMENT_CHARS}文字以上で決定できます）`
+          ? `あと ${charsLeft} 文字（${minChars}文字以上で決定できます）`
           : `✓ ${commentChars}文字`}
       </div>
 
@@ -984,6 +991,9 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
                   : "この回答で決定"}
         </span>
         {!card.saved_entry_id && pointsOnDecide > 0 && <small>+{pointsOnDecide}pt</small>}
+        {!card.saved_entry_id && pointsOnDecide === 0 && bonusYenOnDecide > 0 && (
+          <small className="rq-bonus-chip">ボーナス +{bonusYenOnDecide}円</small>
+        )}
       </button>
       {saveError && <div className="rq-save-error" role="alert">{saveError}</div>}
       {card.saved_entry_id && (
@@ -1024,6 +1034,93 @@ interface TutorialSlide {
   body: React.ReactNode;
 }
 
+/** 上部のポイント表示：上段＝謝礼ライン（30pt）、下段＝ボーナス（1マス＝50円） */
+const SpotPointsPanel: React.FC<{
+  earnedPts: number;
+  minPts: number;
+  barMax: number;
+  baseYen: number;
+  bonusPts: number;
+  bonusMax: number;
+  bonusYenPerPt: number;
+}> = ({ earnedPts, minPts, barMax, baseYen, bonusPts, bonusMax, bonusYenPerPt }) => {
+  const pct = Math.min(100, Math.round((earnedPts / barMax) * 100));
+  const reached = earnedPts >= minPts;
+  const bonusYen = bonusPts * bonusYenPerPt;
+  // ボーナスが増えた瞬間だけ、増えたマスを光らせる
+  const prevBonus = useRef(bonusPts);
+  const [flashFrom, setFlashFrom] = useState<number | null>(null);
+  useEffect(() => {
+    if (bonusPts > prevBonus.current) {
+      setFlashFrom(prevBonus.current);
+      const t = window.setTimeout(() => setFlashFrom(null), 1400);
+      prevBonus.current = bonusPts;
+      return () => window.clearTimeout(t);
+    }
+    prevBonus.current = bonusPts;
+    return undefined;
+  }, [bonusPts]);
+
+  return (
+    <div className="rq-points">
+      <div className="rq-points-caption">
+        <span>
+          <strong>{earnedPts}</strong>pt 獲得
+        </span>
+        <span className="rq-points-left">
+          {reached
+            ? `謝礼 ${baseYen.toLocaleString()}円の対象になりました 🎉`
+            : `あと ${minPts - earnedPts}pt で謝礼 ${baseYen.toLocaleString()}円`}
+        </span>
+      </div>
+      <div
+        className="rq-points-bar"
+        role="progressbar"
+        aria-label="ポイント獲得数"
+        aria-valuemin={0}
+        aria-valuemax={barMax}
+        aria-valuenow={earnedPts}
+      >
+        <div className="rq-points-fill" style={{ width: `${pct}%` }} />
+        <span className="rq-points-tick" style={{ left: "33.33%" }} />
+        <span className="rq-points-tick" style={{ left: "66.66%" }} />
+        <span className="rq-points-goal" aria-hidden="true">🎁</span>
+      </div>
+      <div className="rq-points-scale" aria-hidden="true">
+        <span>0</span>
+        <span>{Math.round(barMax / 3)}</span>
+        <span>{Math.round((barMax * 2) / 3)}</span>
+        <span>{barMax}pt</span>
+      </div>
+
+      <div className={`rq-bonus-row ${reached ? "is-confirmed" : "is-pending"}`}>
+        <span className="rq-bonus-label">⭐ ボーナス</span>
+        <span
+          className="rq-bonus-cells"
+          role="progressbar"
+          aria-label={`ボーナス ${bonusPts} / ${bonusMax}（1マス ${bonusYenPerPt}円）`}
+          aria-valuemin={0}
+          aria-valuemax={bonusMax}
+          aria-valuenow={bonusPts}
+        >
+          {Array.from({ length: bonusMax }).map((_, i) => (
+            <span
+              key={i}
+              className={`rq-bonus-cell ${i < bonusPts ? "on" : ""} ${
+                flashFrom !== null && i >= flashFrom && i < bonusPts ? "flash" : ""
+              }`}
+            />
+          ))}
+        </span>
+        <span className="rq-bonus-amount">
+          <strong>+{bonusYen.toLocaleString()}円</strong>
+          <small>{reached ? (bonusPts > 0 ? "確定" : "") : "全問回答で受取"}</small>
+        </span>
+      </div>
+    </div>
+  );
+};
+
 const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number }> = ({
   onFinish,
   minPoints,
@@ -1040,8 +1137,8 @@ const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number }> = ({
         <>
           <p>お店や公園の名前を入れると、地図に自動でピンが立ちます。</p>
           <p>
-            名前が分からない場所や見つからない場所は、<strong>「＋ 地図タップで追加」</strong>
-            から地図を直接タップしてください。何か所でも追加できます。
+            名前が分からない場所や見つからない場所は、<strong>「地図から探す」</strong>
+            を選んで、地図を直接タップしてください。何か所でも追加できます。
           </p>
         </>
       ),
@@ -1049,7 +1146,7 @@ const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number }> = ({
     {
       key: "weather",
       icon: "🌤️",
-      title: "印象を天気で選んで、理由をひとこと",
+      title: "印象を天気で選んで、理由を書く",
       body: (
         <>
           <div className="tutorial-weather-demo" aria-hidden="true">
@@ -1058,7 +1155,7 @@ const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number }> = ({
             <span className="tutorial-weather-chip rainy">☔ いまいち</span>
           </div>
           <p>
-            いちばん知りたいのは<strong>「なぜそう感じるか」</strong>です。良いところも、困っているところも、そのまま書いてください。
+            いちばん知りたいのは<strong>「なぜそう感じるか」</strong>です。良いところも、困っているところも、そのまま書いてください（30文字以上）。
           </p>
           <p className="tutorial-note">
             「住んだ理由」「街への要望」などの質問は、天気を選ばずに文章で答えるだけです。
@@ -1075,10 +1172,39 @@ const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number }> = ({
           <p>
             文字を打つのが大変なときは、<strong>マイクのボタン</strong>を押して話してください。自動で文字になります。
           </p>
-          <p>
-            質問（テーマ）に1つ答えるごとにポイントがたまり、<strong>全部の質問に答えると{minPoints}ポイント</strong>。{minPoints}ポイントで謝礼の対象になります。
-          </p>
           <p className="tutorial-note">録音した音声は文字にしたあとすぐ削除し、保存しません。</p>
+        </>
+      ),
+    },
+    {
+      key: "points",
+      icon: "🎁",
+      title: "たくさん教えるほど、ボーナス",
+      body: (
+        <>
+          <div className="tutorial-reward-demo" aria-hidden="true">
+            <div className="tutorial-reward-row">
+              <span>全部の質問に答える（{minPoints}pt）</span>
+              <strong>500円</strong>
+            </div>
+            <div className="tutorial-reward-row is-bonus">
+              <span>2か所目以降の場所 1か所ごと</span>
+              <strong>+50円</strong>
+            </div>
+            <div className="tutorial-reward-row is-total">
+              <span>最大</span>
+              <strong>1,000円分</strong>
+            </div>
+          </div>
+          <p>
+            質問に1つ答えるごとにポイントがたまり、<strong>全部答えると{minPoints}ポイント</strong>で謝礼の対象です。
+          </p>
+          <p>
+            同じ質問で<strong>2か所目、3か所目…と場所を増やす</strong>と、1か所につき50円のボーナス。2か所目からは理由も15文字でOKです。
+          </p>
+          <p className="tutorial-note">
+            ボーナスは1つの質問で3か所まで、合計で最大500円です。全部の質問に答えた方が対象になります。
+          </p>
         </>
       ),
     },
@@ -1956,6 +2082,11 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
           <div className="reward-summary-box">
             <div className="reward-summary-label">確定した謝礼ギフト</div>
             <div className="reward-summary-amount">{rw.earned_amount_yen.toLocaleString()} 円分</div>
+            {rw.bonus_amount_yen > 0 && (
+              <div className="reward-summary-breakdown">
+                （謝礼 {rw.base_amount_yen.toLocaleString()}円 ＋ ボーナス {rw.bonus_amount_yen.toLocaleString()}円）
+              </div>
+            )}
           </div>
 
           {rw.followup_interview_eligible && (
@@ -2150,7 +2281,6 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   const earnedPts = sp?.earned_points ?? 0;
   const minPts = sp?.min_complete_points ?? 30;
   const barMax = Math.max(minPts, 30);
-  const pct = Math.min(100, Math.round((earnedPts / barMax) * 100));
   const canComplete = earnedPts >= minPts || (session.is_employee_simulation && earnedPts >= 1);
   const isMapTheme = activeTheme.mode !== "ITEM_CARDS";
 
@@ -2162,6 +2292,16 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
     (e) => e.topic_code === activeTheme.topic_code && (e.entry_kind === "SPOT_EVAL" || e.entry_kind === "ITEM_EVAL"),
   );
   const themePoints = activeTheme.theme_points ?? 0;
+  // ボーナス：同じ質問の2か所目以降、1か所 +1pt（質問ごと・全体に上限あり）。30pt達成で謝礼に加算
+  const bonusPts = sp?.bonus_points ?? 0;
+  const bonusMax = sp?.bonus_max_points ?? 10;
+  const bonusPerTheme = sp?.bonus_max_per_theme ?? 3;
+  const bonusYenPerPt = sp?.bonus_yen_per_point ?? 50;
+  const savedSpotsInTheme = (sp?.entries || []).filter(
+    (e) => e.topic_code === activeTheme.topic_code && e.entry_kind === "SPOT_EVAL",
+  ).length;
+  const themeBonusUsed = Math.min(bonusPerTheme, Math.max(0, savedSpotsInTheme - 1));
+  const themeBonusLeft = isMapTheme ? Math.max(0, Math.min(bonusPerTheme - themeBonusUsed, bonusMax - bonusPts)) : 0;
   const pinRows = openCards.filter(
     (c) => c.entry_kind === "SPOT_EVAL" && typeof c.lat === "number" && typeof c.lng === "number",
   );
@@ -2231,6 +2371,18 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
             busy={busy}
             nameOverride={pinNames[card.card_id]}
             pointsOnDecide={themeAnswered ? 0 : themePoints}
+            bonusYenOnDecide={themeAnswered && themeBonusLeft > 0 ? bonusYenPerPt : 0}
+            minChars={
+              isMapTheme &&
+              (sp?.entries || []).some(
+                (e) =>
+                  e.topic_code === activeTheme.topic_code &&
+                  e.entry_kind === "SPOT_EVAL" &&
+                  e.entry_id !== card.saved_entry_id,
+              )
+                ? MIN_COMMENT_CHARS_EXTRA
+                : MIN_COMMENT_CHARS
+            }
             onStartPinTarget={(cid) => {
               setPinTargetCardId(cid);
               setInputTab("map");
@@ -2286,35 +2438,15 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
             );
           })}
         </div>
-        <div className="rq-points">
-          <div className="rq-points-caption">
-            <span>
-              <strong>{earnedPts}</strong>pt 獲得
-            </span>
-            <span className="rq-points-left">
-              {earnedPts >= minPts ? "謝礼の対象になりました 🎉" : `あと ${minPts - earnedPts}pt で謝礼の対象`}
-            </span>
-          </div>
-          <div
-            className="rq-points-bar"
-            role="progressbar"
-            aria-label="ポイント獲得数"
-            aria-valuemin={0}
-            aria-valuemax={barMax}
-            aria-valuenow={earnedPts}
-          >
-            <div className="rq-points-fill" style={{ width: `${pct}%` }} />
-            <span className="rq-points-tick" style={{ left: "33.33%" }} />
-            <span className="rq-points-tick" style={{ left: "66.66%" }} />
-            <span className="rq-points-goal" aria-hidden="true">🎁</span>
-          </div>
-          <div className="rq-points-scale" aria-hidden="true">
-            <span>0</span>
-            <span>{Math.round(barMax / 3)}</span>
-            <span>{Math.round((barMax * 2) / 3)}</span>
-            <span>{barMax}</span>
-          </div>
-        </div>
+        <SpotPointsPanel
+          earnedPts={earnedPts}
+          minPts={minPts}
+          barMax={barMax}
+          baseYen={session?.reward_summary?.base_amount_yen || 500}
+          bonusPts={bonusPts}
+          bonusMax={bonusMax}
+          bonusYenPerPt={bonusYenPerPt}
+        />
       </div>
 
       <div ref={stageRef} className="rq-stage">
@@ -2597,6 +2729,15 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
             >
               ＋ スポットを追加する
             </button>
+            {isMapTheme && savedSpotsInTheme > 0 && (
+              <p className="rq-bonus-hint">
+                {themeBonusLeft > 0
+                  ? `ほかにも教えてください！この質問では、あと${themeBonusLeft}か所まで1か所 +${bonusYenPerPt}円のボーナス（理由は${MIN_COMMENT_CHARS_EXTRA}文字からOK）`
+                  : bonusPts >= bonusMax
+                    ? "ボーナスは上限に達しました。ありがとうございます！"
+                    : "この質問のボーナスは上限です。ほかの質問でも2か所目以降はボーナスがもらえます"}
+              </p>
+            )}
             {themeAllDone && nextTheme && !pendingFollowup && (
               <button
                 type="button"

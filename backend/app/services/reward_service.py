@@ -68,6 +68,16 @@ def evaluate_transparent_reward(
         target_pts = max(req_pts, int(sp.target_points or 18))
         total_chars = sum(len(e.comment_text or "") for e in sp.entries)
         meets_spot = earned_pts >= req_pts
+        # 2か所目以降のスポット評価ボーナス（spot_eval_service.compute_bonus_points と同じ計算）
+        _per_theme: dict = {}
+        for _e in sp.entries:
+            if _e.entry_kind == "SPOT_EVAL":
+                _per_theme[_e.topic_code] = _per_theme.get(_e.topic_code, 0) + 1
+        _max_theme = int(getattr(sp, "bonus_max_per_theme", 3) or 3)
+        _max_total = int(getattr(sp, "bonus_max_points", 10) or 10)
+        _yen_pt = int(getattr(sp, "bonus_yen_per_point", 50) or 50)
+        bonus_pts = min(_max_total, sum(min(_max_theme, max(0, n - 1)) for n in _per_theme.values()))
+        bonus_yen = bonus_pts * _yen_pt if meets_spot else 0
         spot_fields = {
             "bonus_stage_enabled": False,
             "required_substantive_turns": req_pts,
@@ -124,12 +134,14 @@ def evaluate_transparent_reward(
             eligible=True,
             reward_tier="BASE_COMPLETED",
             base_amount_yen=policy.base_reward_yen,
-            bonus_amount_yen=0,
-            earned_amount_yen=policy.base_reward_yen,
+            bonus_amount_yen=bonus_yen,
+            earned_amount_yen=policy.base_reward_yen + bonus_yen,
             substantive_turns=earned_pts,
-            bonus_completed=False,
+            bonus_completed=bonus_yen > 0,
             transparent_reason_ja=(
-                f"合計 {earned_pts} ポイントのスポット評価・深掘り回答をいただき、謝礼 {policy.base_reward_yen:,}円分 が確定しました。"
+                f"合計 {earned_pts} ポイントのスポット評価をいただき、謝礼 {policy.base_reward_yen:,}円分"
+                + (f"＋ボーナス {bonus_yen:,}円分（合計 {policy.base_reward_yen + bonus_yen:,}円分）" if bonus_yen else "")
+                + " が確定しました。"
             ),
             vault_claim_submitted=existing_reward.vault_claim_submitted,
             vault_receipt_id=existing_reward.vault_receipt_id,

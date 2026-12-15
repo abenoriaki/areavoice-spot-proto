@@ -211,7 +211,7 @@ export const TopLandingScreen: React.FC<TopLandingProps> = ({
           <br />
           <strong>{baseYen.toLocaleString()} 円分のアマゾンギフト券</strong>を
           <br />
-          進呈します（全部の質問に答えて30ポイント）
+          進呈します（たくさん評価すると最大+500円のボーナス）
         </p>
       </div>
 
@@ -320,6 +320,7 @@ export const IntroConsentScreen: React.FC<IntroConsentProps> = ({
           <ul className="intro-bullet-list">
             <li><strong>質問（テーマ）に1つ答えるごとにポイントがたまります。</strong>同じ質問で場所をいくつ挙げても、もらえるポイントは同じです。</li>
             <li><strong>全部の質問に答えると {minTurns} ポイント</strong>になり、謝礼（{baseYen.toLocaleString()}円分）の対象となります。</li>
+            <li>さらに、同じ質問で<strong>2か所目以降の場所を評価すると、1か所につき+50円のボーナス</strong>（1つの質問で3か所まで、合計で最大+500円）。ボーナスは全部の質問に答えた方が対象です。</li>
             <li>お名前やご住所の番地は不要です。音声は文字にした後すぐ破棄し、保存しません。</li>
             <li>回答はお一人様1回まで、謝礼もメールアドレス1つにつき1回までです。</li>
           </ul>

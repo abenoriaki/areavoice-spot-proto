@@ -507,6 +507,13 @@ _FOLLOWUP_ANGLES_DEFAULT = ["使っている場面や誰と行くか", "ほか�
 
 # 評価の理由・自由回答の最低文字数（一言コメントを避ける）
 MIN_COMMENT_CHARS = 30
+# 同じ質問の2か所目以降は、書きやすいよう少し短くてもよい
+MIN_COMMENT_CHARS_EXTRA = 15
+
+# ボーナス：同じ質問の2か所目以降のスポット1か所につき +1pt（＝50円）
+BONUS_YEN_PER_POINT = 50
+BONUS_MAX_POINTS = 10  # 全体の上限（＝+500円）
+BONUS_MAX_PER_THEME = 3  # 1つの質問でもらえる上限（2〜4か所目）
 
 
 def allocate_theme_points(themes: List[SpotThemeSpec], total: int = SPOT_TOTAL_POINTS) -> None:
@@ -525,6 +532,24 @@ def compute_earned_points(state: SpotSurveyState) -> int:
         e.topic_code for e in state.entries if e.entry_kind in ("SPOT_EVAL", "ITEM_EVAL")
     }
     return sum(int(t.theme_points or 0) for t in state.themes if t.topic_code in covered)
+
+
+def compute_bonus_points(state: SpotSurveyState) -> int:
+    """2か所目以降のスポット評価で入るボーナスpt（質問ごとに3pt、全体で10ptまで）."""
+    per_theme: Dict[str, int] = {}
+    for e in state.entries:
+        if e.entry_kind == "SPOT_EVAL":
+            per_theme[e.topic_code] = per_theme.get(e.topic_code, 0) + 1
+    total = sum(min(BONUS_MAX_PER_THEME, max(0, n - 1)) for n in per_theme.values())
+    return min(BONUS_MAX_POINTS, total)
+
+
+def sync_bonus_fields(state: SpotSurveyState) -> int:
+    state.bonus_points = compute_bonus_points(state)
+    state.bonus_max_points = BONUS_MAX_POINTS
+    state.bonus_max_per_theme = BONUS_MAX_PER_THEME
+    state.bonus_yen_per_point = BONUS_YEN_PER_POINT
+    return state.bonus_points
 
 
 def _norm_for_compare(text: str) -> str:
@@ -824,6 +849,7 @@ class SpotEvalService:
             allocate_theme_points(st.themes)
             st.target_points = SPOT_TOTAL_POINTS
             st.min_complete_points = SPOT_TOTAL_POINTS
+        sync_bonus_fields(st)
         return srow, camp, profile, wm, st
 
     def _recompute_points_and_rewards(
@@ -837,6 +863,7 @@ class SpotEvalService:
     ) -> RewardSummary:
         total_pts = compute_earned_points(state)
         state.earned_points = total_pts
+        bonus_pts = sync_bonus_fields(state)
         total_chars = sum(len(e.comment_text or "") for e in state.entries)
         wm.SubstantiveTurnCount = total_pts
         wm.total_respondent_chars = total_chars
@@ -850,10 +877,13 @@ class SpotEvalService:
         existing_rw = _parse_rw_from_srow(srow, pol.base_reward_yen)
         attends_target = respondent_attends_target_school(profile, camp.area_brief)
 
+        # ボーナスは30pt（全部の質問に回答）を達成した人だけに加算
+        bonus_yen = bonus_pts * BONUS_YEN_PER_POINT if meets else 0
         if is_completed and meets:
             reason = (
-                f"合計 {total_pts} ポイント（スポット評価・追い質問回答）のご協力をいただき、"
-                f"{pol.base_reward_yen:,}円分のデジタルギフト対象として確定しました。"
+                f"合計 {total_pts} ポイントのご協力をいただき、謝礼 {pol.base_reward_yen:,}円分"
+                + (f"＋ボーナス {bonus_yen:,}円分（合計 {pol.base_reward_yen + bonus_yen:,}円分）" if bonus_yen else "")
+                + "のデジタルギフト対象として確定しました。"
             )
         elif meets:
             reason = (
@@ -870,8 +900,8 @@ class SpotEvalService:
             reward_tier="BASE_COMPLETED" if (is_completed and meets) else "NONE",
             base_amount_yen=pol.base_reward_yen,
             bonus_stage_enabled=False,
-            bonus_amount_yen=0,
-            earned_amount_yen=pol.base_reward_yen if (is_completed and meets) else 0,
+            bonus_amount_yen=bonus_yen,
+            earned_amount_yen=(pol.base_reward_yen + bonus_yen) if (is_completed and meets) else 0,
             substantive_turns=total_pts,
             required_substantive_turns=state.min_complete_points,
             total_respondent_chars=total_chars,
@@ -1320,15 +1350,22 @@ class SpotEvalService:
         clean_comment_raw, pii_masked, inj_flags = _scrub_text_and_flags(req.comment)
         clean_comment = clean_comment_raw.strip()
         n_chars = substantive_char_len(clean_comment)
-        if n_chars < MIN_COMMENT_CHARS:
+        # 同じ質問ですでに別のスポットを評価済みなら、2か所目以降として短めでもOK
+        _own_id = card.saved_entry_id if card else None
+        _has_other_spot = any(
+            e.topic_code == theme.topic_code and e.entry_kind == "SPOT_EVAL" and e.entry_id != _own_id
+            for e in state.entries
+        )
+        min_chars = MIN_COMMENT_CHARS_EXTRA if (_has_other_spot and requires_rating) else MIN_COMMENT_CHARS
+        if n_chars < min_chars:
             wm.last_turn_short_warning = True
             self._persist_spot_state(session_id, srow, camp, profile, wm, state)
             raise InterviewAppError(
                 ErrorCode.VALIDATION_ERROR,
                 (
-                    f"評価の理由を、もう少し詳しく（{MIN_COMMENT_CHARS}文字以上）教えてください。あと {MIN_COMMENT_CHARS - n_chars} 文字です。"
+                    f"評価の理由を、もう少し詳しく（{min_chars}文字以上）教えてください。あと {min_chars - n_chars} 文字です。"
                     if requires_rating
-                    else f"ご回答を、もう少し詳しく（{MIN_COMMENT_CHARS}文字以上）教えてください。あと {MIN_COMMENT_CHARS - n_chars} 文字です。"
+                    else f"ご回答を、もう少し詳しく（{min_chars}文字以上）教えてください。あと {min_chars - n_chars} 文字です。"
                 ),
                 400,
             )

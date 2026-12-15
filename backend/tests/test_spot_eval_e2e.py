@@ -318,7 +318,10 @@ async def test_full_30pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
     done_view = client.post(f"/api/v2/sessions/{sid}/spot/complete", json={}).json()
     assert done_view["state"] == "COMPLETED"
     assert done_view["reward_summary"]["eligible"] is True
-    assert done_view["reward_summary"]["earned_amount_yen"] == 500
+    # 同じ質問で2か所目を評価しているので、基本500円＋ボーナス50円
+    assert done_view["reward_summary"]["base_amount_yen"] == 500
+    assert done_view["reward_summary"]["bonus_amount_yen"] == 50
+    assert done_view["reward_summary"]["earned_amount_yen"] == 550
     assert done_view["reward_summary"]["followup_interview_eligible"] is True
 
     # 完了後にAI課金系エンドポイントを叩くと409で遮断されること（課金爆発防御）
@@ -508,3 +511,28 @@ def test_short_copy_and_duplicate_answers_are_rejected() -> None:
     assert copy.status_code == 400 and "同じ内容" in copy.json()["user_message"]
     dup, _ = add_and_eval("八百屋さん", 35.563, _VARIED_COMMENTS[3], "turn-dup")
     assert dup.status_code == 400 and "すでに登録" in dup.json()["user_message"], dup.json()
+
+
+def test_bonus_points_for_extra_spots() -> None:
+    """2か所目以降は+1ボーナスpt（質問ごとに3ptまで）。2か所目以降は15文字でOK。"""
+    client, _repo = _build_isolated_client()
+    sid = client.post("/api/v2/sessions/start", json={"public_slug": "kamata-spot-v1"}).json()["session_id"]
+    client.post(f"/api/v2/sessions/{sid}/consent", json={})
+    client.post(f"/api/v2/sessions/{sid}/profile", json={"age_band": "40S", "gender": "MALE", "household_type": "COUPLE"})
+    extra = ["駅に近くて帰りに寄りやすいお店です。", "品ぞろえが少ないけど店員さんが優しい。", "朝早くから開いていて便利だと思います。", "パンがおいしくて休日によく買います。", "夜遅くまで開いていてとても助かります。"]
+    last = None
+    for i in range(5):
+        v = client.post(f"/api/v2/sessions/{sid}/spot/map-tap", json={"topic_code": "SHOPPING_EVERYDAY", "lat": 35.561 + i * 0.002, "lng": 139.716}).json()
+        card = [c for c in v["spot_survey"]["draft_cards"] if c["topic_code"] == "SHOPPING_EVERYDAY" and not c.get("saved_entry_id")][-1]
+        comment = _VARIED_COMMENTS[0] if i == 0 else extra[i]
+        r = client.post(
+            f"/api/v2/sessions/{sid}/spot/evaluate",
+            json={"client_turn_id": f"turn-b{i}", "card_id": card["card_id"], "topic_code": "SHOPPING_EVERYDAY",
+                  "spot_name": f"お店{i}", "rating": "SUNNY", "comment": comment},
+        )
+        assert r.status_code == 200, r.json()
+        last = r.json()
+    sp = last["spot_survey"]
+    # 5か所評価 → 追加4か所だが、1つの質問の上限は3pt
+    assert sp["bonus_points"] == 3
+    assert sp["bonus_yen_per_point"] == 50
