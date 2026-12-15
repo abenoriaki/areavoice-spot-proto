@@ -2929,7 +2929,7 @@ class InterviewRepository:
                     FROM public.turn_evaluation_flags f
                     JOIN public.interview_turns t ON t.turn_id = f.turn_id
                     JOIN public.interview_sessions s ON s.session_id = f.session_id
-                    WHERE (%s IS NULL OR s.campaign_id = %s)
+                    WHERE (%s::text IS NULL OR s.campaign_id = %s::text)
                     ORDER BY f.created_at DESC
                     """,
                     (campaign_id, campaign_id),
