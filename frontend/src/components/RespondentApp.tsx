@@ -917,7 +917,7 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
         onClick={() => onSaveCard(card, spotName || card.spot_name, rating, comment, modality)}
       >
         <span>{busy ? "保存しています..." : card.saved_entry_id ? "変更を保存" : requiresWeather ? "この評価で決定" : "この回答で決定"}</span>
-        {!card.saved_entry_id && <small>{cardPoints}pt</small>}
+        {!card.saved_entry_id && <small>+{cardPoints}pt</small>}
       </button>
     </div>
   );
@@ -2118,22 +2118,31 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         </div>
         <div className="rq-points">
           <div className="rq-points-caption">
-            ポイント獲得数 <strong>{earnedPts}pt</strong>
+            <span>
+              <strong>{earnedPts}</strong>pt 獲得
+            </span>
+            <span className="rq-points-left">
+              {earnedPts >= minPts ? "謝礼の対象になりました 🎉" : `あと ${minPts - earnedPts}pt で謝礼の対象`}
+            </span>
+          </div>
+          <div
+            className="rq-points-bar"
+            role="progressbar"
+            aria-label="ポイント獲得数"
+            aria-valuemin={0}
+            aria-valuemax={barMax}
+            aria-valuenow={earnedPts}
+          >
+            <div className="rq-points-fill" style={{ width: `${pct}%` }} />
+            <span className="rq-points-tick" style={{ left: "33.33%" }} />
+            <span className="rq-points-tick" style={{ left: "66.66%" }} />
+            <span className="rq-points-goal" aria-hidden="true">🎁</span>
           </div>
           <div className="rq-points-scale" aria-hidden="true">
             <span>0</span>
             <span>{Math.round(barMax / 3)}</span>
             <span>{Math.round((barMax * 2) / 3)}</span>
             <span>{barMax}</span>
-          </div>
-          <div
-            className="rq-points-bar"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={barMax}
-            aria-valuenow={earnedPts}
-          >
-            <div className="rq-points-fill" style={{ width: `${pct}%` }} />
           </div>
         </div>
       </div>
@@ -2202,7 +2211,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
                 onClick={() => void handleAnswerFollowup(false)}
               >
                 <span>{busy ? "送信中..." : "この内容で答える"}</span>
-                <small>1pt</small>
+                <small>+1pt</small>
               </button>
               <button
                 type="button"
