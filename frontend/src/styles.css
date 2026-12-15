@@ -3654,3 +3654,84 @@ body {
   font-size: 0.8rem !important;
   color: #5b6676 !important;
 }
+
+/* ===== 2026-12 テスターメモ対応 ===== */
+.rq-tab-pt {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #2a9fd8;
+  background: #e8f5fc;
+  border-radius: 999px;
+  padding: 1px 6px;
+}
+.rq-theme-tab.active .rq-tab-pt { background: rgba(255, 255, 255, 0.9); }
+.rq-tab-pt.done { color: #1f8a5b; background: #e4f6ec; }
+
+.rq-card.is-saved {
+  background: #eef7f1;
+  border-color: #9fd3b4;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rq-saved-badge {
+  align-self: flex-start;
+  font-size: 13px;
+  font-weight: 800;
+  color: #1f8a5b;
+}
+.rq-saved-name { font-size: 18px; font-weight: 800; color: #1f2a37; }
+.rq-saved-rating { font-weight: 700; font-size: 15px; }
+.rq-saved-comment {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #3b4654;
+  white-space: pre-wrap;
+  flex: 1;
+}
+.rq-edit-btn {
+  margin-top: auto;
+  border: 1.5px solid #1f2a37;
+  background: #fff;
+  color: #1f2a37;
+  border-radius: 12px;
+  padding: 10px;
+  font-weight: 700;
+  font-size: 15px;
+}
+.rq-char-count { font-size: 12px; margin-top: 4px; text-align: right; }
+.rq-char-count.is-short { color: #b4541b; }
+.rq-char-count.is-ok { color: #1f8a5b; font-weight: 700; }
+.rq-save-error {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #fdeeee;
+  color: #a12a2a;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.rq-back-link {
+  border: none;
+  background: none;
+  color: #2a9fd8;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 4px 0 10px;
+  cursor: pointer;
+}
+.spot-map-pin-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #1f2a37;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  margin-right: 2px;
+}

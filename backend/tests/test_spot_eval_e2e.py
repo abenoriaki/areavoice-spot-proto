@@ -113,6 +113,26 @@ def test_attribute_themes_and_high_school_local_gate() -> None:
     assert "JUNIOR_HIGH_SCHOOL_FREE" not in codes3
 
 
+_VARIED_COMMENTS = [
+    "小児科の先生が穏やかで、子どもが怖がらずに診察を受けられるので本当に助かっています",
+    "週末は家族で少し遠出して大型店に行き、まとめ買いとランチを楽しむのが定番になっています",
+    "犬の散歩コースとして毎朝歩いていて、顔なじみの飼い主さんと立ち話をするのが楽しみです",
+    "春になると川沿いの桜並木がとてもきれいで、毎年家族で写真を撮りに出かけています",
+    "夜になると街灯が少なく人通りも減るので、子どもを一人で歩かせるのは正直不安があります",
+    "保育園の待機は思ったより短かったものの、病児保育の空きが少ないのが共働きには悩みどころ",
+    "朝の電車はかなり混みますが、乗り換えが一回で済むので通勤自体はそれほど苦になりません",
+    "実家が近くにあって子どもの急な発熱でも頼れることが、ここに決めた一番の理由でした",
+    "駅前の喫茶店は静かで長居しやすく、仕事帰りに一人でほっとする時間を過ごしています",
+    "地元の神社のお祭りは子ども神輿もあって、地域の人と知り合えるきっかけになっています",
+    "避難所の場所は知っていますが、実際にどんな備蓄があるのか分からず少し心配しています",
+    "学校の先生は熱心ですが、連絡帳と配布物が多くて共働きだと追いつかないことがあります",
+    "公園の遊具が新しくなって子どもが喜んでいる一方で、日陰が少なく夏場は使いにくいです",
+    "商店街の個人店が減ってきているので、昔ながらの雰囲気が残るよう応援したい気持ちです",
+    "家の近くに大きな病院があるのは安心ですが、土日に開いている診療所が少ないと感じます",
+    "放課後に子どもが安心して過ごせる居場所がもう少し増えると、働く親としてはありがたいです",
+]
+
+
 @pytest.mark.anyio
 async def test_full_30pt_flow_pii_scrub_billing_guard_and_sheets_export() -> None:
     client, repo = _build_isolated_client()
@@ -179,6 +199,7 @@ async def test_full_30pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
         f"/api/v2/sessions/{sid}/spot/pin",
         json={"card_id": unpinned["card_id"], "spot_name": "佐藤精肉店", "lat": 35.5629, "lng": 139.7145},
     )
+    long_comment = "連絡先090-1234-5678のお惣菜屋さんで、味は良いけれど夕方にはよく売り切れてしまいます"
     ev = client.post(
         f"/api/v2/sessions/{sid}/spot/evaluate",
         json={
@@ -187,11 +208,15 @@ async def test_full_30pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
             "topic_code": "SHOPPING_EVERYDAY",
             "spot_name": "佐藤精肉店",
             "rating": "CLOUDY",
-            "comment": "連絡先090-1234-5678のお惣菜屋で味は良いが夕方売り切れる",
+            "comment": long_comment,
         },
     ).json()
-    assert ev["spot_survey"]["earned_points"] == 1
+    theme_pts = {t["topic_code"]: t["theme_points"] for t in ev["spot_survey"]["themes"]}
+    assert sum(theme_pts.values()) == 30
+    assert ev["spot_survey"]["earned_points"] == theme_pts["SHOPPING_EVERYDAY"]
     assert "090-1234-5678" not in ev["spot_survey"]["entries"][0]["comment_text"]
+    # 普段のお買い物は追い質問の対象外（☁️なので☔ルールにも当たらない）
+    assert ev["spot_survey"]["pending_followup"] is None
 
     # 同じ client_turn_id の再送ではポイントが二重加算されないこと
     dup = client.post(
@@ -202,109 +227,92 @@ async def test_full_30pt_flow_pii_scrub_billing_guard_and_sheets_export() -> Non
             "topic_code": "SHOPPING_EVERYDAY",
             "spot_name": "佐藤精肉店",
             "rating": "CLOUDY",
-            "comment": "連絡先090-1234-5678のお惣菜屋で味は良いが夕方売り切れる",
+            "comment": long_comment,
         },
     ).json()
-    assert dup["spot_survey"]["earned_points"] == 1
+    assert dup["spot_survey"]["earned_points"] == theme_pts["SHOPPING_EVERYDAY"]
 
-    # AI追い質問へ回答 → +1pt（合計2pt）
-    fup_id = ev["spot_survey"]["pending_followup"]["followup_id"]
-    after_fup = client.post(
-        f"/api/v2/sessions/{sid}/spot/followup",
+    # 同じテーマに2件目を足してもポイントは増えない
+    extra = client.post(
+        f"/api/v2/sessions/{sid}/spot/map-tap",
+        json={"topic_code": "SHOPPING_EVERYDAY", "lat": 35.5631, "lng": 139.7151},
+    ).json()
+    extra_card = next(
+        c for c in extra["spot_survey"]["draft_cards"]
+        if c["topic_code"] == "SHOPPING_EVERYDAY" and not c.get("saved_entry_id")
+    )
+    ev2 = client.post(
+        f"/api/v2/sessions/{sid}/spot/evaluate",
         json={
-            "client_turn_id": "turn-fup-1",
-            "followup_id": fup_id,
-            "answer_text": "平日の夕方は避けて土曜のお昼前に買いに行くようにしています",
+            "client_turn_id": "turn-ok-2",
+            "card_id": extra_card["card_id"],
+            "topic_code": "SHOPPING_EVERYDAY",
+            "spot_name": "駅前の八百屋さん",
+            "rating": "SUNNY",
+            "comment": "旬の野菜が安く手に入り、店主さんが料理の仕方まで教えてくれるのが楽しいです",
         },
     ).json()
-    assert after_fup["spot_survey"]["earned_points"] == 2
+    assert ev2["spot_survey"]["earned_points"] == theme_pts["SHOPPING_EVERYDAY"]
 
-    # 30pt未満での完了は拒否されること
+    # 全テーマに答える前の完了は拒否されること
     early_comp = client.post(f"/api/v2/sessions/{sid}/spot/complete", json={})
     assert early_comp.status_code == 400
 
-    # 通学校カード・街の雰囲気カード＋追い質問で30ptまで積み上げる
-    # 自由回答カードはテーマを開いた時に作られるので、自由回答テーマを順に開いてカードを集める
-    cur_view = after_fup
-    for th in after_fup["spot_survey"]["themes"]:
+    # 残りのテーマに1件ずつ答える（地図テーマは地図タップ、自由回答テーマは質問カード）
+    cur_view = ev2
+    seq = 10
+    for idx, th in enumerate(ev2["spot_survey"]["themes"]):
+        if th["topic_code"] == "SHOPPING_EVERYDAY":
+            continue
+        seq += 1
+        comment = _VARIED_COMMENTS[idx % len(_VARIED_COMMENTS)]
         if th["mode"] == "ITEM_CARDS":
+            cur_view = client.post(f"/api/v2/sessions/{sid}/spot/theme", json={"topic_code": th["topic_code"]}).json()
+            card = next(
+                c for c in cur_view["spot_survey"]["draft_cards"]
+                if c["topic_code"] == th["topic_code"] and not c.get("saved_entry_id")
+            )
+            name = card["spot_name"]
+        else:
             cur_view = client.post(
-                f"/api/v2/sessions/{sid}/spot/theme", json={"topic_code": th["topic_code"]}
+                f"/api/v2/sessions/{sid}/spot/map-tap",
+                json={"topic_code": th["topic_code"], "lat": 35.56 + idx * 0.001, "lng": 139.71 + idx * 0.001},
             ).json()
-    preset_cards = [
-        c
-        for c in cur_view["spot_survey"]["draft_cards"]
-        if c["entry_kind"] == "ITEM_EVAL"
-    ]
-    seq = 2
-    for pc in preset_cards:
-        if cur_view["spot_survey"]["earned_points"] >= 30:
-            break
-        seq += 1
+            card = next(
+                c for c in cur_view["spot_survey"]["draft_cards"]
+                if c["topic_code"] == th["topic_code"] and not c.get("saved_entry_id")
+            )
+            name = f"テストの場所{idx}"
         cur_view = client.post(
             f"/api/v2/sessions/{sid}/spot/evaluate",
             json={
-                "client_turn_id": f"turn-preset-{seq}",
-                "card_id": pc["card_id"],
-                "topic_code": pc["topic_code"],
-                "spot_name": pc["spot_name"],
-                "rating": "SUNNY" if seq % 2 == 0 else "CLOUDY",
-                "comment": "先生方が丁寧で安心感がある一方、行事や連絡面では改善余地も感じます",
-            },
-        ).json()
-        if cur_view["spot_survey"]["pending_followup"] and cur_view["spot_survey"]["earned_points"] < 30:
-            seq += 1
-            cur_view = client.post(
-                f"/api/v2/sessions/{sid}/spot/followup",
-                json={
-                    "client_turn_id": f"turn-preset-fup-{seq}",
-                    "followup_id": cur_view["spot_survey"]["pending_followup"]["followup_id"],
-                    "answer_text": "アプリ連絡は便利になりましたが保護者会の日程調整は少し大変です",
-                },
-            ).json()
-
-    # 自由回答だけで足りない分は、地図タップで追加したスポットの評価で積み上げる
-    extra_spots = [
-        (f"散歩コース{i}", 35.5600 + i * 0.001, 139.7150 + i * 0.001) for i in range(1, 16)
-    ]
-    for name, lat, lng in extra_spots:
-        if cur_view["spot_survey"]["earned_points"] >= 30:
-            break
-        cur_view = client.post(
-            f"/api/v2/sessions/{sid}/spot/map-tap",
-            json={"topic_code": "SEASON_NATURE", "spot_name": name, "lat": lat, "lng": lng},
-        ).json()
-        card = next(
-            c for c in cur_view["spot_survey"]["draft_cards"]
-            if c["spot_name"] == name and not c.get("saved_entry_id")
-        )
-        seq += 1
-        cur_view = client.post(
-            f"/api/v2/sessions/{sid}/spot/evaluate",
-            json={
-                "client_turn_id": f"turn-map-{seq}",
+                "client_turn_id": f"turn-all-{seq}",
                 "card_id": card["card_id"],
-                "topic_code": "SEASON_NATURE",
+                "topic_code": th["topic_code"],
                 "spot_name": name,
-                "rating": "SUNNY",
-                "comment": "春の桜がきれいで、散歩していると季節を感じられる好きな場所です",
+                "rating": "RAINY" if th["topic_code"] == "SAFETY_DISASTER" else "SUNNY",
+                "comment": comment,
             },
         ).json()
-        if cur_view["spot_survey"]["pending_followup"] and cur_view["spot_survey"]["earned_points"] < 30:
-            seq += 1
+        assert "spot_survey" in cur_view, cur_view
+        fup = cur_view["spot_survey"]["pending_followup"]
+        if th["topic_code"] in ("SAFETY_DISASTER", "ELEMENTARY_SCHOOL_FREE", "CHILDCARE_OVERALL", "REASON_FOR_LIVING"):
+            assert fup is not None, th["topic_code"]
+        if fup:
+            before = cur_view["spot_survey"]["earned_points"]
             cur_view = client.post(
                 f"/api/v2/sessions/{sid}/spot/followup",
                 json={
-                    "client_turn_id": f"turn-map-fup-{seq}",
-                    "followup_id": cur_view["spot_survey"]["pending_followup"]["followup_id"],
-                    "answer_text": "週末の朝によく歩きます。ベンチがもう少しあると嬉しいです",
+                    "client_turn_id": f"turn-all-fup-{seq}",
+                    "followup_id": fup["followup_id"],
+                    "answer_text": "平日の夕方に子どもと通るときに特にそう感じていて、具体的には信号が短いのが心配です",
                 },
             ).json()
+            # 追い質問はポイントなし
+            assert cur_view["spot_survey"]["earned_points"] == before
 
-    assert cur_view["spot_survey"]["earned_points"] >= 30
-    item_pts = {e["points_awarded"] for e in cur_view["spot_survey"]["entries"] if e["entry_kind"] == "ITEM_EVAL"}
-    spot_pts = {e["points_awarded"] for e in cur_view["spot_survey"]["entries"] if e["entry_kind"] == "SPOT_EVAL"}
-    assert item_pts == {2} and spot_pts == {1}
+    # 全テーマに答えると、ちょうど30pt
+    assert cur_view["spot_survey"]["earned_points"] == 30
 
     # 完了処理 → 500円ギフト eligible ＆ 蒲田小なので 5,000円個別面談案内 eligible！
     done_view = client.post(f"/api/v2/sessions/{sid}/spot/complete", json={}).json()
@@ -426,7 +434,7 @@ def test_followup_waits_until_all_cards_in_theme_are_rated() -> None:
                 "topic_code": "SHOPPING_EVERYDAY",
                 "spot_name": c["spot_name"],
                 "rating": ratings[i],
-                "comment": "品揃えは良いけれど夕方はレジがとても混みます",
+                "comment": _VARIED_COMMENTS[i + 1],
             },
         ).json()
         assert "spot_survey" in view, view
@@ -451,3 +459,52 @@ def test_test_memo_is_saved_as_qa_flag() -> None:
     assert r.status_code == 200, r.text
     flags = [f for f in repo.list_turn_flags() if f["session_id"] == sid]
     assert flags and flags[0]["comment_text"].startswith("[普段のお買い物] 候補の並び順")
+
+
+def test_theme_points_split_30_for_every_persona() -> None:
+    from app.schemas.interview import RespondentProfileInput
+    from app.services.spot_eval_service import allocate_theme_points, build_spot_themes
+
+    personas = [
+        dict(age_band="30S", gender="FEMALE", household_type="FAMILY_WITH_CHILDREN", children_count=1,
+             child_school_stages=["ELEMENTARY"], elementary_schools=["蒲田小学校"], work_style="OFFICE_WORKER", has_pets=True),
+        dict(age_band="20S", gender="MALE", household_type="SINGLE", work_style="OFFICE_WORKER"),
+        dict(age_band="60S", gender="MALE", household_type="COUPLE"),
+    ]
+    for p in personas:
+        themes = build_spot_themes(RespondentProfileInput(**p))
+        allocate_theme_points(themes)
+        assert sum(t.theme_points for t in themes) == 30
+        assert max(t.theme_points for t in themes) - min(t.theme_points for t in themes) <= 1
+
+
+def test_short_copy_and_duplicate_answers_are_rejected() -> None:
+    client, _repo = _build_isolated_client()
+    sid = client.post("/api/v2/sessions/start", json={"public_slug": "kamata-spot-v1"}).json()["session_id"]
+    client.post(f"/api/v2/sessions/{sid}/consent", json={})
+    client.post(f"/api/v2/sessions/{sid}/profile", json={"age_band": "40S", "gender": "MALE", "household_type": "COUPLE"})
+
+    def add_and_eval(name, lat, comment, turn):
+        v = client.post(f"/api/v2/sessions/{sid}/spot/map-tap", json={"topic_code": "SHOPPING_EVERYDAY", "lat": lat, "lng": 139.716}).json()
+        card = [
+            c for c in v["spot_survey"]["draft_cards"]
+            if c["topic_code"] == "SHOPPING_EVERYDAY" and not c.get("saved_entry_id")
+        ][-1]
+        return client.post(
+            f"/api/v2/sessions/{sid}/spot/evaluate",
+            json={"client_turn_id": turn, "card_id": card["card_id"], "topic_code": "SHOPPING_EVERYDAY",
+                  "spot_name": name, "rating": "SUNNY", "comment": comment},
+        ), card
+
+    short, card = add_and_eval("八百屋さん", 35.561, "安くて良い", "turn-short")
+    assert short.status_code == 400 and "30文字" in short.json()["user_message"]
+    ok = client.post(
+        f"/api/v2/sessions/{sid}/spot/evaluate",
+        json={"client_turn_id": "turn-ok-a", "card_id": card["card_id"], "topic_code": "SHOPPING_EVERYDAY",
+              "spot_name": "八百屋さん", "rating": "SUNNY", "comment": _VARIED_COMMENTS[0]},
+    )
+    assert ok.status_code == 200
+    copy, _ = add_and_eval("魚屋さん", 35.562, _VARIED_COMMENTS[0] + "。", "turn-copy")
+    assert copy.status_code == 400 and "同じ内容" in copy.json()["user_message"]
+    dup, _ = add_and_eval("八百屋さん", 35.563, _VARIED_COMMENTS[3], "turn-dup")
+    assert dup.status_code == 400 and "すでに登録" in dup.json()["user_message"], dup.json()

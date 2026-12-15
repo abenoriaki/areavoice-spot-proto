@@ -61,7 +61,9 @@ def evaluate_transparent_reward(
 
     if memory.spot_survey_state is not None:
         sp = memory.spot_survey_state
-        earned_pts = sum(int(e.points_awarded or 1) for e in sp.entries)
+        # テーマ単位のポイント（spot_eval_service.compute_earned_points と同じ計算）
+        _covered = {e.topic_code for e in sp.entries if e.entry_kind in ("SPOT_EVAL", "ITEM_EVAL")}
+        earned_pts = sum(int(t.theme_points or 0) for t in sp.themes if t.topic_code in _covered)
         req_pts = max(5, int(sp.min_complete_points or 15))
         target_pts = max(req_pts, int(sp.target_points or 18))
         total_chars = sum(len(e.comment_text or "") for e in sp.entries)

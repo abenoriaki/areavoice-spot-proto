@@ -390,6 +390,8 @@ class SpotThemeSpec(BaseModel):
     recommended_points: int = 2
     requires_map_pin: bool = True
     preset_items: List[SpotPresetItemSpec] = Field(default_factory=list)
+    # このテーマに答えると入るポイント（その人に出るテーマ数で30ptを割り振る）
+    theme_points: int = 0
 
 
 class SpotDraftCard(BaseModel):

@@ -155,7 +155,7 @@ function pinStyleForCard(c: SpotDraftCard): { emoji: string; bg: string } {
 }
 
 /** 地図上のピン要素：今のテーマは名前付きチップ、ほかのテーマは小さな丸（タップで名前を表示） */
-function buildSpotPinElement(c: SpotDraftCard, compact: boolean): HTMLDivElement {
+function buildSpotPinElement(c: SpotDraftCard, compact: boolean, pinNo?: number): HTMLDivElement {
   const { emoji, bg } = pinStyleForCard(c);
   const wrap = document.createElement("div");
   wrap.className = compact ? "spot-pin-dot-wrap" : "spot-pin-chip-wrap";
@@ -189,7 +189,15 @@ function buildSpotPinElement(c: SpotDraftCard, compact: boolean): HTMLDivElement
   const e2 = document.createElement("span");
   e2.className = "spot-map-pin-label";
   e2.textContent = c.spot_name.slice(0, 18);
-  chip.append(e1, e2);
+  if (pinNo) {
+    // 一覧の「ピン1」「ピン2」と同じ番号を地図にも出す
+    const no = document.createElement("span");
+    no.className = "spot-map-pin-no";
+    no.textContent = String(pinNo);
+    chip.append(no, e1, e2);
+  } else {
+    chip.append(e1, e2);
+  }
   wrap.appendChild(chip);
   return wrap;
 }
@@ -329,6 +337,8 @@ interface SpotZoomMapProps {
   cards: SpotDraftCard[];
   /** 今のテーマ。これ以外のテーマのピンは小さな丸で表示し、タップで名前を出す */
   activeTopicCode?: string;
+  /** カードID → ピン番号（一覧と地図で同じ番号を出す） */
+  pinNumbers?: Record<string, number>;
   pinTargetCard: SpotDraftCard | null;
   directAddMode: boolean;
   expanded: boolean;
@@ -348,6 +358,7 @@ const OsmSpotMap: React.FC<SpotZoomMapProps> = ({
   defaultZoom,
   cards,
   activeTopicCode,
+  pinNumbers,
   pinTargetCard,
   directAddMode,
   expanded,
@@ -441,7 +452,7 @@ const OsmSpotMap: React.FC<SpotZoomMapProps> = ({
 
     pinned.forEach((c) => {
       const compact = Boolean(activeTopicCode) && c.topic_code !== activeTopicCode;
-      const el = buildSpotPinElement(c, compact);
+      const el = buildSpotPinElement(c, compact, pinNumbers?.[c.card_id]);
       const icon = L.divIcon({
         className: "spot-custom-div-icon",
         html: el,
@@ -459,7 +470,8 @@ const OsmSpotMap: React.FC<SpotZoomMapProps> = ({
         map.panTo([latest.lat, latest.lng], { animate: true });
       }
     }
-  }, [cards, isTapActive, activeTopicCode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards, isTapActive, activeTopicCode, JSON.stringify(pinNumbers || {})]);
 
   return (
     <div className={`spot-map-card ${isTapActive ? "is-tap-mode" : ""} ${hideHeader ? "is-bare" : ""}`}>
@@ -556,6 +568,7 @@ const GoogleSpotMap: React.FC<SpotZoomMapProps & { apiKey: string; onUnavailable
   defaultZoom,
   cards,
   activeTopicCode,
+  pinNumbers,
   pinTargetCard,
   directAddMode,
   expanded,
@@ -656,7 +669,7 @@ const GoogleSpotMap: React.FC<SpotZoomMapProps & { apiKey: string; onUnavailable
       const compact = Boolean(activeTopicCode) && c.topic_code !== activeTopicCode;
       const wrap = document.createElement("div");
       wrap.className = compact ? "spot-gmap-dot-anchor" : "spot-gmap-chip-wrap";
-      wrap.appendChild(buildSpotPinElement(c, compact));
+      wrap.appendChild(buildSpotPinElement(c, compact, pinNumbers?.[c.card_id]));
       // 丸のタップで地図のクリック（ピン追加）が起きないようにする
       if (compact) google.maps.OverlayView.preventMapHitsAndGesturesFrom(wrap);
       const ov = new ChipOverlay(new google.maps.LatLng(c.lat, c.lng), wrap, compact);
@@ -667,7 +680,8 @@ const GoogleSpotMap: React.FC<SpotZoomMapProps & { apiKey: string; onUnavailable
     if (currentPins.length > 0 && !isTapActive && currentPins[0].lat && currentPins[0].lng) {
       map.panTo({ lat: currentPins[0].lat, lng: currentPins[0].lng });
     }
-  }, [cards, isTapActive, ready, activeTopicCode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards, isTapActive, ready, activeTopicCode, JSON.stringify(pinNumbers || {})]);
 
   useEffect(() => {
     const google = window.google;
@@ -724,6 +738,8 @@ const SpotZoomMap: React.FC<SpotZoomMapProps> = (props) => {
 };
 
 const PLACEHOLDER_MAP_NAME = "地図で指定したスポット（名前を入力してください）";
+/** 「地図から探す」を最初に表示するテーマ（場所の名前が分からないことが多いもの） */
+const MAP_FIRST_TOPICS = new Set(["SEASON_NATURE", "SAFETY_DISASTER"]);
 
 /** テーマ名から先頭の絵文字アイコンを外す（改定版はタブにアイコンを出さない） */
 function stripLeadingEmoji(label: string): string {
@@ -736,17 +752,25 @@ interface SpotRatingCardProps {
   requiresMapPin: boolean;
   busy: boolean;
   nameOverride?: string;
+  /** このカードを決定すると入るポイント（テーマで最初の決定のときだけ。0なら表示しない） */
+  pointsOnDecide: number;
   onStartPinTarget: (cardId: string) => void;
   onSelectCandidate: (card: SpotDraftCard, cand: DisambiguationCandidate) => void;
+  /** 保存できたら null、できなければエラー文を返す */
   onSaveCard: (
     card: SpotDraftCard,
     spotName: string,
     rating: SpotWeatherRating | null,
     comment: string,
     modality: "TEXT" | "VOICE_TRANSCRIBED",
-  ) => void;
+  ) => Promise<string | null>;
   onDeleteCard: (cardId: string) => void;
   onError: (msg: string) => void;
+}
+
+const MIN_COMMENT_CHARS = 30;
+function countChars(text: string): number {
+  return (text || "").replace(/[\s\u3000]/g, "").length;
 }
 
 /**
@@ -759,6 +783,7 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
   requiresMapPin,
   busy,
   nameOverride,
+  pointsOnDecide,
   onStartPinTarget,
   onSelectCandidate,
   onSaveCard,
@@ -773,6 +798,7 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
   const [isEditingSaved, setIsEditingSaved] = useState(!card.saved_entry_id);
   const [micTarget, setMicTarget] = useState<"name" | "comment">("comment");
   const [ratingAlert, setRatingAlert] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const ratingRowRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -784,10 +810,11 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
 
   const isItemCard = card.entry_kind === "ITEM_EVAL";
   const requiresWeather = card.requires_weather_rating !== false;
+  // 地図の質問では、場所（ピン）が決まるまで決定できない
   const needsPin =
     !isItemCard && requiresMapPin && (typeof card.lat !== "number" || typeof card.lng !== "number");
-  // 自由回答（天気評価なし）は 2pt、スポット評価は 1pt（バックエンドの SPOT_ITEM_EVAL_POINTS と合わせる）
-  const cardPoints = isItemCard && !requiresWeather ? 2 : 1;
+  const commentChars = countChars(comment);
+  const charsLeft = Math.max(0, MIN_COMMENT_CHARS - commentChars);
   const ratingOptions: { key: SpotWeatherRating; icon: string; label: string }[] = [
     { key: "SUNNY", icon: "☀️", label: "よい・好き" },
     { key: "CLOUDY", icon: "☁️", label: "ふつう・まあまあ" },
@@ -798,16 +825,16 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
     const chosen = ratingOptions.find((o) => o.key === rating);
     return (
       <div className="rq-card is-saved">
-        <div className="rq-saved-badge">✓ 決定しました（+{cardPoints}pt）</div>
+        <div className="rq-saved-badge">✓ 決定済み</div>
         <div className="rq-saved-name">{card.spot_name}</div>
         {chosen && (
-          <div className="rq-saved-rating">
+          <div className={`rq-saved-rating ${chosen.key.toLowerCase()}`}>
             {chosen.icon} {chosen.label}
           </div>
         )}
         <p className="rq-saved-comment">{card.comment}</p>
-        <button type="button" className="subtle-link-btn" onClick={() => setIsEditingSaved(true)}>
-          内容を直す
+        <button type="button" className="rq-edit-btn" onClick={() => setIsEditingSaved(true)}>
+          修正する
         </button>
       </div>
     );
@@ -904,8 +931,16 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
         placeholder={card.placeholder || "良いところ・気になるところを、思いつくまま教えてください"}
         value={comment}
         onFocus={() => setMicTarget("comment")}
-        onChange={(e) => setComment(e.target.value)}
+        onChange={(e) => {
+          setComment(e.target.value);
+          setSaveError(null);
+        }}
       />
+      <div className={`rq-char-count ${charsLeft > 0 ? "is-short" : "is-ok"}`}>
+        {charsLeft > 0
+          ? `あと ${charsLeft} 文字（${MIN_COMMENT_CHARS}文字以上で決定できます）`
+          : `✓ ${commentChars}文字`}
+      </div>
 
       <VoiceMicButton
         sessionId={sessionId}
@@ -923,20 +958,39 @@ const SpotRatingCard: React.FC<SpotRatingCardProps> = ({
       <button
         type="button"
         className="rq-decide-btn"
-        disabled={busy || needsPin}
-        onClick={() => {
+        disabled={busy || needsPin || charsLeft > 0}
+        onClick={async () => {
           // 晴れ・曇り・雨を選ばずに決定しようとしたら、選ぶよう促す
           if (requiresWeather && !rating) {
             setRatingAlert(true);
             ratingRowRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
             return;
           }
-          onSaveCard(card, spotName || card.spot_name, rating, comment, modality);
+          setSaveError(null);
+          const err = await onSaveCard(card, spotName || card.spot_name, rating, comment, modality);
+          if (err) setSaveError(err);
+          else setIsEditingSaved(false);
         }}
       >
-        <span>{busy ? "保存しています..." : card.saved_entry_id ? "変更を保存" : requiresWeather ? "この評価で決定" : "この回答で決定"}</span>
-        {!card.saved_entry_id && <small>+{cardPoints}pt</small>}
+        <span>
+          {busy
+            ? "保存しています..."
+            : card.saved_entry_id
+              ? "修正を保存する"
+              : needsPin
+                ? "場所を指定すると決定できます"
+                : requiresWeather
+                  ? "この評価で決定"
+                  : "この回答で決定"}
+        </span>
+        {!card.saved_entry_id && pointsOnDecide > 0 && <small>+{pointsOnDecide}pt</small>}
       </button>
+      {saveError && <div className="rq-save-error" role="alert">{saveError}</div>}
+      {card.saved_entry_id && (
+        <button type="button" className="subtle-link-btn" onClick={() => setIsEditingSaved(false)}>
+          修正をやめる
+        </button>
+      )}
 
       {ratingAlert && !rating && (
         <div className="modal-backdrop" onClick={() => setRatingAlert(false)}>
@@ -1022,7 +1076,7 @@ const TutorialSlides: React.FC<{ onFinish: () => void; minPoints: number }> = ({
             文字を打つのが大変なときは、<strong>マイクのボタン</strong>を押して話してください。自動で文字になります。
           </p>
           <p>
-            場所の評価は1件<strong>+1ポイント</strong>、文章で答える質問は<strong>+2ポイント</strong>、追加の質問に答えると<strong>+1ポイント</strong>。{minPoints}ポイントたまると謝礼の対象になります。
+            質問（テーマ）に1つ答えるごとにポイントがたまり、<strong>全部の質問に答えると{minPoints}ポイント</strong>。{minPoints}ポイントで謝礼の対象になります。
           </p>
           <p className="tutorial-note">録音した音声は文字にしたあとすぐ削除し、保存しません。</p>
         </>
@@ -1207,6 +1261,8 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   const [inputTab, setInputTab] = useState<"name" | "map">("name");
   const [pinNames, setPinNames] = useState<Record<string, string>>({});
   const [exitDialog, setExitDialog] = useState<"pause" | "quit" | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
   // 社内テスト用メモ：社員テストセッション、または URL に ?tester=1 を付けて開いた端末で表示する
   const [isTesterDevice] = useState<boolean>(() => {
     try {
@@ -1245,11 +1301,12 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   useEffect(() => {
     const sp = session?.spot_survey;
     if (!sp) return;
-    const hasOpenCards = sp.draft_cards.some(
-      (c) => c.topic_code === sp.active_topic_code && c.entry_kind === "SPOT_EVAL" && !c.saved_entry_id,
+    // そのテーマに回答カード（決定済みを含む）があればカード画面から。前に答えたテーマへ戻ったときも回答が見える
+    const hasCards = sp.draft_cards.some(
+      (c) => c.topic_code === sp.active_topic_code && c.entry_kind === "SPOT_EVAL",
     );
-    setQuestionStage(hasOpenCards ? "cards" : "input");
-    setInputTab("name");
+    setQuestionStage(hasCards ? "cards" : "input");
+    setInputTab(MAP_FIRST_TOPICS.has(sp.active_topic_code) ? "map" : "name");
     setPinTargetCardId(null);
   }, [session?.session_id, session?.spot_survey?.active_topic_code]);
 
@@ -1649,8 +1706,8 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
     rating: SpotWeatherRating | null,
     comment: string,
     modality: "TEXT" | "VOICE_TRANSCRIBED",
-  ) => {
-    if (!session) return;
+  ): Promise<string | null> => {
+    if (!session) return "セッションが見つかりません。";
     setBusy(true);
     setErrorMsg(null);
     try {
@@ -1669,8 +1726,10 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
       setSession(view);
       setFollowupDraft("");
       setFollowupModality("TEXT");
+      return null;
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : "評価の保存に失敗しました。");
+      // エラーは画面上部ではなく、そのカードのボタンの下に出す
+      return err instanceof Error ? err.message : "保存できませんでした。もう一度お試しください。";
     } finally {
       setBusy(false);
     }
@@ -1703,9 +1762,20 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         skip,
         input_modality: followupModality,
       });
-      setSession(view);
       setFollowupDraft("");
       setFollowupModality("TEXT");
+      // 追い質問が終わったら、自動で次の質問へ進む
+      const ths = view.spot_survey?.themes || [];
+      const idx = ths.findIndex((t) => t.topic_code === fup.topic_code);
+      const nextTh = idx >= 0 ? ths[idx + 1] : undefined;
+      if (nextTh) {
+        const moved = await interviewApi.spotSelectTheme(session.session_id, nextTh.topic_code);
+        setSession(moved);
+        setPinTargetCardId(null);
+        stageRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        setSession(view);
+      }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "追い質問の送信に失敗しました。");
     } finally {
@@ -1721,7 +1791,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
       const view = await interviewApi.spotSelectTheme(session.session_id, topicCode);
       setSession(view);
       setPinTargetCardId(null);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      stageRef.current?.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : "テーマの切り替えに失敗しました。");
     } finally {
@@ -2085,13 +2155,21 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   const isMapTheme = activeTheme.mode !== "ITEM_CARDS";
 
   const activeDraftCards = (sp?.draft_cards || []).filter((c) => c.topic_code === activeTheme.topic_code);
-  // 評価カードは「未決定（入力した順）→ 決定済み」の順に並べる
+  // 評価カードは入力した順のまま並べる（決定しても位置は動かさない）
   const openCards = activeDraftCards.filter((c) => !c.saved_entry_id);
-  const savedCards = activeDraftCards.filter((c) => c.saved_entry_id);
-  const carouselCards = isMapTheme ? [...openCards, ...savedCards] : activeDraftCards;
+  const carouselCards = activeDraftCards;
+  const themeAnswered = (sp?.entries || []).some(
+    (e) => e.topic_code === activeTheme.topic_code && (e.entry_kind === "SPOT_EVAL" || e.entry_kind === "ITEM_EVAL"),
+  );
+  const themePoints = activeTheme.theme_points ?? 0;
   const pinRows = openCards.filter(
     (c) => c.entry_kind === "SPOT_EVAL" && typeof c.lat === "number" && typeof c.lng === "number",
   );
+  // 地図と一覧で同じ「ピン番号」を使う
+  const pinNumbers: Record<string, number> = {};
+  pinRows.forEach((c, i) => {
+    pinNumbers[c.card_id] = i + 1;
+  });
   const pinTargetCard = (sp?.draft_cards || []).find((c) => c.card_id === pinTargetCardId) || null;
   const pendingFollowup = sp?.pending_followup || null;
   const themeAllDone = carouselCards.length > 0 && carouselCards.every((c) => c.saved_entry_id);
@@ -2140,7 +2218,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
   };
 
   const renderCards = () => (
-    <div className="rq-carousel" aria-label="評価カード（横にスワイプできます）">
+    <div ref={carouselRef} className="rq-carousel" aria-label="評価カード（横にスワイプできます）">
       {carouselCards.map((card, idx) => (
         <div key={card.card_id} className="rq-carousel-item">
           <div className="rq-carousel-count">
@@ -2149,16 +2227,27 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
           <SpotRatingCard
             sessionId={session.session_id}
             card={card}
-            requiresMapPin={activeTheme.requires_map_pin}
+            requiresMapPin={isMapTheme}
             busy={busy}
             nameOverride={pinNames[card.card_id]}
+            pointsOnDecide={themeAnswered ? 0 : themePoints}
             onStartPinTarget={(cid) => {
               setPinTargetCardId(cid);
               setInputTab("map");
               setQuestionStage("input");
             }}
             onSelectCandidate={(c, cand) => void handleSelectCandidate(c, cand)}
-            onSaveCard={(c, sName, r, cm, mod) => void handleSaveCard(c, sName, r, cm, mod)}
+            onSaveCard={async (c, sName, r, cm, mod) => {
+              const err = await handleSaveCard(c, sName, r, cm, mod);
+              if (!err) {
+                // 決定したら、次の未決定カードへ自動でスクロール
+                window.setTimeout(() => {
+                  const el = carouselRef.current?.querySelector<HTMLElement>(".rq-card:not(.is-saved)");
+                  el?.parentElement?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+                }, 250);
+              }
+              return err;
+            }}
             onDeleteCard={(cid) => void handleDeleteCard(cid)}
             onError={setErrorMsg}
           />
@@ -2174,7 +2263,10 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         <div className="rq-theme-strip" role="tablist" aria-label="質問一覧">
           {themes.map((th, idx) => {
             const isActive = th.topic_code === activeTheme.topic_code;
-            const answered = (sp?.entries || []).some((e) => e.topic_code === th.topic_code);
+            const answered = (sp?.entries || []).some(
+              (e) =>
+                e.topic_code === th.topic_code && (e.entry_kind === "SPOT_EVAL" || e.entry_kind === "ITEM_EVAL"),
+            );
             return (
               <button
                 key={th.topic_code}
@@ -2185,6 +2277,11 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
                 onClick={() => void handleSelectTheme(th.topic_code)}
               >
                 {idx + 1}. {stripLeadingEmoji(th.short_label)}
+                {answered ? (
+                  <span className="rq-tab-pt done">✓</span>
+                ) : (th.theme_points ?? 0) > 0 ? (
+                  <span className="rq-tab-pt">{th.theme_points}pt</span>
+                ) : null}
               </button>
             );
           })}
@@ -2220,7 +2317,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         </div>
       </div>
 
-      <div className="rq-stage">
+      <div ref={stageRef} className="rq-stage">
         {errorMsg && <div className="error-banner compact-err">{errorMsg}</div>}
 
         <div className="rq-tools-row">
@@ -2257,17 +2354,17 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
           </button>
         </div>
 
-        {/* AIの追い質問（答えると +1pt） */}
-        {pendingFollowup && (
+        {/* AIの追い質問（ポイントは付かない。答えるか飛ばすと次の質問へ自動で進む） */}
+        {pendingFollowup && !(isMapTheme && questionStage === "input") && (
           <div ref={followupCardRef} className="rq-followup">
-            <div className="rq-followup-badge">もう少し教えてください（+1pt）</div>
+            <div className="rq-followup-badge">もう少し教えてください</div>
             <div className="rq-followup-target">{pendingFollowup.spot_name}</div>
             {pendingFollowup.empathy_text && <p className="rq-followup-empathy">{pendingFollowup.empathy_text}</p>}
             <p className="rq-followup-question">{pendingFollowup.question_text}</p>
             <textarea
               className="rq-reason-input is-mic-target"
               rows={3}
-              placeholder="思いつくまま一〜二言でどうぞ"
+              placeholder="そのときの場面や理由を、具体的に聞かせてください"
               value={followupDraft}
               onChange={(e) => setFollowupDraft(e.target.value)}
             />
@@ -2289,8 +2386,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
                 disabled={busy || !followupDraft.trim()}
                 onClick={() => void handleAnswerFollowup(false)}
               >
-                <span>{busy ? "送信中..." : "この内容で答える"}</span>
-                <small>+1pt</small>
+                <span>{busy ? "送信中..." : "答えて次の質問へ"}</span>
               </button>
               <button
                 type="button"
@@ -2298,7 +2394,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
                 disabled={busy}
                 onClick={() => void handleAnswerFollowup(true)}
               >
-                答えずに次へ
+                答えずに次の質問へ
               </button>
             </div>
           </div>
@@ -2322,6 +2418,18 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
         ) : questionStage === "input" ? (
           /* 入力画面：名称で探す ／ 地図から探す */
           <div className="rq-input-panel">
+            {activeDraftCards.some((c) => c.entry_kind === "SPOT_EVAL") && (
+              <button
+                type="button"
+                className="rq-back-link"
+                onClick={() => {
+                  setPinTargetCardId(null);
+                  setQuestionStage("cards");
+                }}
+              >
+                ← 追加をやめてカードに戻る
+              </button>
+            )}
             <div className="rq-tabs" role="tablist">
               <button
                 type="button"
@@ -2396,6 +2504,7 @@ export const RespondentApp: React.FC<RespondentAppProps> = ({
                   defaultZoom={session.map_default_zoom ?? 16}
                   cards={sp?.draft_cards || []}
                   activeTopicCode={activeTheme.topic_code}
+                  pinNumbers={pinNumbers}
                   pinTargetCard={pinTargetCard}
                   directAddMode={!pinTargetCard}
                   expanded

@@ -225,6 +225,8 @@ export interface SpotThemeSpec {
   sub_hint_ja?: string;
   input_placeholder?: string;
   recommended_points: number;
+  /** このテーマに答えると入るポイント（全テーマで30pt） */
+  theme_points?: number;
   requires_map_pin: boolean;
   preset_items?: SpotPresetItemSpec[];
 }

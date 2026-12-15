@@ -211,7 +211,7 @@ export const TopLandingScreen: React.FC<TopLandingProps> = ({
           <br />
           <strong>{baseYen.toLocaleString()} 円分のアマゾンギフト券</strong>を
           <br />
-          進呈します（目安15〜20評価）
+          進呈します（全部の質問に答えて30ポイント）
         </p>
       </div>
 
@@ -318,8 +318,8 @@ export const IntroConsentScreen: React.FC<IntroConsentProps> = ({
         <section className="intro-section">
           <h2 className="intro-heading">注意事項・ゴール条件</h2>
           <ul className="intro-bullet-list">
-            <li><strong>スポット評価1件＝1ポイント、AIからの追い質問への回答も1ポイント</strong>として加算されます。</li>
-            <li>たくさんスポットを評価するほど早くゴールに近づきます！<strong>合計 {minTurns} ポイント以上（目安 30 ポイント）</strong>で完了すると、謝礼（{baseYen.toLocaleString()}円分）の対象となります。</li>
+            <li><strong>質問（テーマ）に1つ答えるごとにポイントがたまります。</strong>同じ質問で場所をいくつ挙げても、もらえるポイントは同じです。</li>
+            <li><strong>全部の質問に答えると {minTurns} ポイント</strong>になり、謝礼（{baseYen.toLocaleString()}円分）の対象となります。</li>
             <li>お名前やご住所の番地は不要です。音声は文字にした後すぐ破棄し、保存しません。</li>
             <li>回答はお一人様1回まで、謝礼もメールアドレス1つにつき1回までです。</li>
           </ul>

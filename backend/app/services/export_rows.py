@@ -307,7 +307,7 @@ def build_sheet_rows(
             kind = str(ent.get("entry_kind") or "SPOT_EVAL")
             rating = str(ent.get("rating") or "")
             spot_name = str(ent.get("spot_name") or "").strip()
-            pts = int(ent.get("points_awarded") or 1)
+            pts = int(ent.get("points_awarded") if ent.get("points_awarded") is not None else 1)
             running_pts += pts
             ctx = infer_context_columns(comment, topic_code)
             modality = str(ent.get("input_modality") or "TEXT")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import asyncio
+import difflib
 import logging
 import os
 import math
@@ -483,13 +484,62 @@ def _ensure_preset_drafts_for_topic(state: SpotSurveyState, topic_code: str) -> 
         )
 
 
+SPOT_TOTAL_POINTS = 30
+# 追い質問を出すテーマ（2026-12-15決定：学校・子育て・安心な道・住んだ理由）。ほかのテーマは☔の回答があるときだけ
+FOLLOWUP_TOPICS = {
+    "ELEMENTARY_SCHOOL_FREE",
+    "JUNIOR_HIGH_SCHOOL_FREE",
+    "CHILDCARE_OVERALL",
+    "CHILDCARE_PARKS_DINING",
+    "SAFETY_DISASTER",
+    "REASON_FOR_LIVING",
+}
+# 追い質問で聞くとよい観点（同じ観点の繰り返しを避けるため、テーマごとに候補を用意）
+_FOLLOWUP_ANGLES: Dict[str, List[str]] = {
+    "SAFETY_DISASTER": ["子どもや家族が一人で歩くときの安心感", "夜道の明るさや見通し", "車や自転車との距離感", "どう変われば安心して歩けるか"],
+    "ELEMENTARY_SCHOOL_FREE": ["先生や学校の雰囲気", "通学路の安全", "行事や保護者同士のつながり", "学童や放課後の過ごし方"],
+    "JUNIOR_HIGH_SCHOOL_FREE": ["学校の雰囲気や校風", "部活動", "通学のしやすさ", "進路や勉強のサポート"],
+    "CHILDCARE_OVERALL": ["困ったときに頼れる人や場所", "区の支援や制度の使い心地", "保育園や幼稚園のこと", "子育てでこの街に感謝していること"],
+    "CHILDCARE_PARKS_DINING": ["子どもが喜ぶ遊び場や設備", "子連れでも気兼ねしないお店", "トイレや授乳室などの使い勝手", "ほかの家族との出会い"],
+    "REASON_FOR_LIVING": ["決め手になった理由", "比べたほかのエリア", "住んでみて想像と違ったこと"],
+}
+_FOLLOWUP_ANGLES_DEFAULT = ["使っている場面や誰と行くか", "ほかの場所との使い分け", "印象に残っている体験", "どう変わればもっと良くなるか"]
+
+# 評価の理由・自由回答の最低文字数（一言コメントを避ける）
+MIN_COMMENT_CHARS = 30
+
+
+def allocate_theme_points(themes: List[SpotThemeSpec], total: int = SPOT_TOTAL_POINTS) -> None:
+    """その人に出るテーマ数で total を割り振る（全テーマに答えるとちょうど total になる）。"""
+    n = len(themes)
+    if n == 0:
+        return
+    base, rem = divmod(total, n)
+    for i, t in enumerate(themes):
+        t.theme_points = base + (1 if i < rem else 0)
+
+
+def compute_earned_points(state: SpotSurveyState) -> int:
+    """答えたテーマ（スポット評価・自由回答が1件以上あるテーマ）のポイントの合計."""
+    covered = {
+        e.topic_code for e in state.entries if e.entry_kind in ("SPOT_EVAL", "ITEM_EVAL")
+    }
+    return sum(int(t.theme_points or 0) for t in state.themes if t.topic_code in covered)
+
+
+def _norm_for_compare(text: str) -> str:
+    return re.sub(r"[\s\u3000、。,.!！?？・「」『』（）()〜~ー-]+", "", (text or "")).lower()
+
+
 def init_spot_survey_state(
     profile: RespondentProfileInput, seed: Optional[str] = None
 ) -> SpotSurveyState:
     themes = build_spot_themes(profile, seed=seed)
+    allocate_theme_points(themes)
     first_topic = themes[0].topic_code if themes else "SHOPPING_ERRANDS"
-    target_pts = max(10, int(settings.SPOT_TARGET_POINTS or 18))
-    min_pts = max(5, min(target_pts, int(settings.SPOT_MIN_COMPLETE_POINTS or 15)))
+    # 全テーマに答えるとちょうど30pt。完了ラインも30pt（＝全テーマ回答）
+    target_pts = SPOT_TOTAL_POINTS
+    min_pts = SPOT_TOTAL_POINTS
     state = SpotSurveyState(
         target_points=target_pts,
         min_complete_points=min_pts,
@@ -768,7 +818,13 @@ class SpotEvalService:
         wm = _parse_wm_from_srow(srow)
         if wm.spot_survey_state is None:
             wm.spot_survey_state = init_spot_survey_state(profile, seed=session_id)
-        return srow, camp, profile, wm, wm.spot_survey_state
+        st = wm.spot_survey_state
+        # 旧方式（スポット1件ごとのポイント）で始まったセッションも、テーマごとのポイントに揃える
+        if st.themes and sum(int(t.theme_points or 0) for t in st.themes) != SPOT_TOTAL_POINTS:
+            allocate_theme_points(st.themes)
+            st.target_points = SPOT_TOTAL_POINTS
+            st.min_complete_points = SPOT_TOTAL_POINTS
+        return srow, camp, profile, wm, st
 
     def _recompute_points_and_rewards(
         self,
@@ -779,7 +835,7 @@ class SpotEvalService:
         state: SpotSurveyState,
         is_completed_override: bool = False,
     ) -> RewardSummary:
-        total_pts = sum(int(e.points_awarded or 1) for e in state.entries)
+        total_pts = compute_earned_points(state)
         state.earned_points = total_pts
         total_chars = sum(len(e.comment_text or "") for e in state.entries)
         wm.SubstantiveTurnCount = total_pts
@@ -911,6 +967,23 @@ class SpotEvalService:
         added_count = 0
         flagged_count = 0
 
+        # このテーマですでに登録済み・入力済みの名前は、二重に作らない
+        taken_names = {
+            _norm_for_compare(c.spot_name) for c in state.draft_cards if c.topic_code == theme.topic_code
+        } | {
+            _norm_for_compare(e.spot_name)
+            for e in state.entries
+            if e.topic_code == theme.topic_code and e.entry_kind == "SPOT_EVAL"
+        }
+        dup_mentions = [m for m in mentions if m and _norm_for_compare(m) in taken_names]
+        mentions = [m for m in mentions if m and _norm_for_compare(m) not in taken_names]
+        if dup_mentions and not mentions:
+            raise InterviewAppError(
+                ErrorCode.VALIDATION_ERROR,
+                f"「{'」「'.join(dup_mentions[:3])}」はこの質問ですでに登録されています。別の場所を教えてください。",
+                400,
+            )
+
         # 地域辞書と照合し、辞書にない場所は Google Places で候補を探す（APIキー設定時のみ）
         matches = [
             (m, *_match_place_against_dictionary(m, camp.area_brief.known_places, theme.requires_map_pin))
@@ -993,7 +1066,7 @@ class SpotEvalService:
                 )
             else:
                 state.last_mascot_message = (
-                    f"{added_count}件のスポットを地図にピン留めしました！それぞれ☀️晴れ・☁️曇り・☔雨を選んで理由を教えてください（1件ごとに +1ポイント！）。"
+                    f"{added_count}件のスポットを地図にピン留めしました！それぞれ評価を選んで、理由を教えてください。"
                 )
 
         self._persist_spot_state(session_id, srow, camp, profile, wm, state)
@@ -1119,6 +1192,7 @@ class SpotEvalService:
         theme: SpotThemeSpec,
         entry: SpotEvaluatedEntry,
         same_topic_entries: List[SpotEvaluatedEntry],
+        all_entries: Optional[List[SpotEvaluatedEntry]] = None,
     ) -> Tuple[str, str]:
         """評価内容に応じた温かい相槌＋1ポイント換算のピンポイント追い質問を Gemini 3.5 Flash で生成する."""
         weather_text = _WEATHER_JA.get(entry.rating or "", "コメント回答")
@@ -1129,27 +1203,34 @@ class SpotEvalService:
         ]
         other_str = "、".join(other_spots[:4]) if other_spots else "まだ他になし"
         
-        has_kids = "子育て世帯" if has_children(profile) else "大人"
+        # これまでにこのセッションで聞いた追い質問（同じ観点を繰り返さないため）
+        asked_before = [
+            e.question_text for e in (all_entries or []) if e.entry_kind == "FOLLOWUP_ANSWER" and e.question_text
+        ][-6:]
+        asked_str = "\n".join(f"- {q[:70]}" for q in asked_before) if asked_before else "（まだなし）"
+        angles = _FOLLOWUP_ANGLES.get(theme.topic_code, _FOLLOWUP_ANGLES_DEFAULT)
 
-        # 特別な追い質問指示
+        # テーマごとの必須の聞き方
         custom_directive = ""
-        if theme.topic_code == "SHOPPING_EVERYDAY" and has_children(profile):
-            custom_directive = "※【必須】「小さいお子さんと一緒に出かけやすいか」について、理由も含めて深掘りして聞いてください。"
-        elif theme.topic_code == "REASON_FOR_LIVING":
-            custom_directive = "※【必須】「新たに住まいを探すなら、また蒲田周辺（今のエリア）を選びますか？それとも他の場所ですか？するならどこか？」を含めて聞いてください。"
+        if theme.topic_code == "REASON_FOR_LIVING":
+            custom_directive = (
+                "※【必須】回答に出てきた決め手について『なぜそれが決め手になったのか』を具体的に聞き、"
+                "あわせて『次に住まいを探すとしても今のエリアを選ぶか、その理由』も1問の中で聞いてください。"
+            )
         elif theme.topic_code in ("ELEMENTARY_SCHOOL_FREE", "JUNIOR_HIGH_SCHOOL_FREE"):
             custom_directive = "※【必須】「お子さんが通っている習い事や塾はありますか？教室名と、そこを選んだ決め手」について聞いてください。"
 
         system_prompt = (
-            "あなたは不動産環境調査『Area Voice』の親しみやすい聞き手（小梅ちゃん）です。\n"
-            "回答者がスポットまたは項目に対してコメントを入力しました。\n"
-            "あなたの役割は、①短い自然な共感・相槌（1文・35文字以内）と、②さらに一歩だけ具体的なエピソードや本音を引き出す『追い質問（1問のみ・75文字以内）』をJSONで返すことです。\n"
+            "あなたは地域の暮らし調査『Area Voice』の親しみやすい聞き手（小梅ちゃん）です。\n"
+            "回答者がこのテーマのスポット・項目をすべて答え終えました。その中の1件について、"
+            "①短い自然な共感・相槌（1文・35文字以内）と、②具体的なエピソードや本音を引き出す『追い質問（1問のみ・80文字以内）』をJSONで返してください。\n"
             "【絶対ルール】\n"
-            "1. カッコ書きで答えの例（「（例えば品揃えや価格など）」等）を絶対に提示しない・誘導しない。\n"
-            "2. 『☁️曇り』『☔雨』の場合は、どんな場面・時間帯でそう感じるか、今どう対処・使い分けしているか、またはどう改善されたら助かるかを1つだけ聞く。\n"
-            "3. 『☀️晴れ』の場合は、いつ・誰とどんな目的で使うか、または『逆に、混む時間帯やここだけは少し惜しいと感じる点はありますか？』とゆらぎ（両義性）を優しく聞く。\n"
-            "4. 同じテーマで他のスポットも挙がっている場合は、他のお店・場所との使い分けを聞いてもよい。\n"
-            "5. すでにコメント内に書かれていることは聞き直さない。\n"
+            "1. 答えの例をカッコ書きなどで提示しない・誘導しない。\n"
+            "2. 『これまでに聞いた追い質問』と同じ観点（例：混雑・時間帯・曜日）は二度と聞かない。\n"
+            "3. 下の『このテーマで聞くとよい観点』から、回答者のコメントにまだ書かれていないものを1つ選んで聞く。\n"
+            "4. 『☔だめ』の評価なら、困った具体的な体験か、どう変われば助かるかを聞く。\n"
+            "5. 一言で終わらない聞き方にする（「どんなことがありましたか」「なぜそう感じますか」のように、場面や理由を話したくなる問いにする）。\n"
+            "6. すでにコメントに書かれていることは聞き直さない。\n"
             f"{custom_directive}\n"
             '出力形式: {"empathy": "...", "followup_question": "..."} のJSONのみ。'
         )
@@ -1157,11 +1238,13 @@ class SpotEvalService:
         safe_comment = wrap_untrusted_respondent_text(entry.comment_text)
         user_prompt = (
             f"テーマ: {theme.title}\n"
-            f"世帯属性: 年代={profile.age_band}, 世帯={profile.household_type}, 子年齢帯={','.join(profile.child_school_stages or []) or 'なし'}\n"
-            f"同テーマの他スポット: {other_str}\n"
+            f"世帯属性: 年代={profile.age_band}, 世帯={profile.household_type}, 子年齢帯={','.join(profile.child_school_stages or []) or 'なし'}, ペット={'あり' if profile.has_pets else 'なし'}\n"
+            f"同テーマのほかの回答: {other_str}\n"
             f"今回の対象: {safe_spot}\n"
             f"つけた評価: {weather_text}\n"
             f"回答者のコメント: {safe_comment}\n"
+            f"このテーマで聞くとよい観点: {'、'.join(angles)}\n"
+            f"これまでに聞いた追い質問:\n{asked_str}\n"
         )
 
         try:
@@ -1185,19 +1268,20 @@ class SpotEvalService:
             if theme.topic_code in ("ELEMENTARY_SCHOOL_FREE", "JUNIOR_HIGH_SCHOOL_FREE"):
                 return "ありがとうございます！", "お子さんが通っている習い事や塾はありますか？もしあれば、教室名とそこを選んだ決め手を教えてください。"
 
-        if entry.rating == "CLOUDY":
+        if theme.topic_code == "REASON_FOR_LIVING":
             return (
-                f"「{entry.spot_name}」の☁️曇り評価、リアルな実感でとても参考になります！",
-                f"「{entry.spot_name}」で特に微妙・惜しいと感じるのはどんな時間帯や場面ですか？また、どう改善されたら嬉しいですか？",
+                "貴重なお話をありがとうございます！",
+                "その点が決め手になったのはなぜですか？また、次に住まいを探すとしても今のエリアを選びますか？その理由も教えてください。",
             )
         if entry.rating == "RAINY":
             return (
-                f"「{entry.spot_name}」の率直な☔雨評価、ありがとうございます。",
-                f"その点について、普段はどうやって避けたり別のお店・ルートで対処したりしていますか？",
+                f"「{entry.spot_name}」の率直なご意見、ありがとうございます。",
+                f"「{entry.spot_name}」で実際に困ったのはどんなことでしたか？どう変われば助かるかもあわせて教えてください。",
             )
+        angle = angles[len(asked_before) % len(angles)]
         return (
             f"「{entry.spot_name}」について教えていただきありがとうございます！",
-            f"「{entry.spot_name}」は主にどんな時間帯や場面で使いますか？もし「良いけれどここだけは少し惜しい」という点があればあわせて教えてください。",
+            f"「{entry.spot_name}」について、{angle}という点で印象に残っていることがあれば、具体的に教えてください。",
         )
 
     async def evaluate_spot_card(
@@ -1213,7 +1297,9 @@ class SpotEvalService:
             return build_view_fn(session_id)
 
         card = next((c for c in state.draft_cards if c.card_id == req.card_id), None)
-        theme = next((t for t in state.themes if t.topic_code == req.topic_code), state.themes[0])
+        # テーマはカード自身のテーマを正とする（画面から送られたテーマ名とずれていても、別テーマに記録しない）
+        topic_for_card = card.topic_code if card else req.topic_code
+        theme = next((t for t in state.themes if t.topic_code == topic_for_card), state.themes[0])
 
         clean_name = _scrub_text_and_flags(req.spot_name)[0].strip()
         if not clean_name or clean_name == "地図で指定したスポット（名前を入力してください）":
@@ -1233,31 +1319,63 @@ class SpotEvalService:
 
         clean_comment_raw, pii_masked, inj_flags = _scrub_text_and_flags(req.comment)
         clean_comment = clean_comment_raw.strip()
-        if substantive_char_len(clean_comment) < 4:
+        n_chars = substantive_char_len(clean_comment)
+        if n_chars < MIN_COMMENT_CHARS:
             wm.last_turn_short_warning = True
             self._persist_spot_state(session_id, srow, camp, profile, wm, state)
             raise InterviewAppError(
                 ErrorCode.VALIDATION_ERROR,
                 (
-                    "評価の理由やコメントをもう少し具体的（5文字以上）に入力してください。"
+                    f"評価の理由を、もう少し詳しく（{MIN_COMMENT_CHARS}文字以上）教えてください。あと {MIN_COMMENT_CHARS - n_chars} 文字です。"
                     if requires_rating
-                    else "ご回答をもう少し具体的（5文字以上）に入力してください。"
+                    else f"ご回答を、もう少し詳しく（{MIN_COMMENT_CHARS}文字以上）教えてください。あと {MIN_COMMENT_CHARS - n_chars} 文字です。"
                 ),
                 400,
             )
         wm.last_turn_short_warning = False
+
+        # 同じ内容のコピペ回答は受け付けない（ほかのカードとほぼ同じ文章）
+        own_entry_id = card.saved_entry_id if card else None
+        norm_c = _norm_for_compare(clean_comment)
+        for e in state.entries:
+            if e.entry_id == own_entry_id or not e.comment_text:
+                continue
+            ratio = difflib.SequenceMatcher(None, norm_c, _norm_for_compare(e.comment_text)).ratio()
+            if ratio >= 0.9:
+                raise InterviewAppError(
+                    ErrorCode.VALIDATION_ERROR,
+                    f"「{e.spot_name}」と同じ内容の回答です。この場所ならではの理由やエピソードを書いてください。",
+                    400,
+                )
 
         eff_lat = req.lat if req.lat is not None else (card.lat if card else None)
         eff_lng = req.lng if req.lng is not None else (card.lng if card else None)
         eff_place_id = req.place_id or (card.place_id if card else None)
         is_item_card = bool(card and card.entry_kind == "ITEM_EVAL")
 
-        if not is_item_card and theme.requires_map_pin and (eff_lat is None or eff_lng is None):
+        # 地図の質問では、場所（ピン）が決まっていないスポットは登録できない
+        if not is_item_card and theme.mode != "ITEM_CARDS" and (eff_lat is None or eff_lng is None):
             raise InterviewAppError(
                 ErrorCode.VALIDATION_ERROR,
                 f"「{clean_name}」の場所が未確定です。候補ボタンを選ぶか、上の地図をタップしてピンを立ててから保存してください。",
                 400,
             )
+
+        # 同じテーマに同じ名前のスポットは二重登録しない
+        if not is_item_card:
+            norm_n = _norm_for_compare(clean_name)
+            for e in state.entries:
+                if (
+                    e.topic_code == theme.topic_code
+                    and e.entry_kind == "SPOT_EVAL"
+                    and e.entry_id != own_entry_id
+                    and (_norm_for_compare(e.spot_name) == norm_n or (eff_place_id and e.place_id == eff_place_id))
+                ):
+                    raise InterviewAppError(
+                        ErrorCode.VALIDATION_ERROR,
+                        f"「{e.spot_name}」はこの質問ですでに登録されています。別の場所を教えてください（不要ならこのカードを削除してください）。",
+                        400,
+                    )
 
         now_iso = utc_now_iso()
         is_update = bool(card and card.saved_entry_id)
@@ -1304,12 +1422,12 @@ class SpotEvalService:
             map_pins=[pin_obj] if pin_obj else [],
         )
 
-        # 自由回答（天気評価なし）は文章量が多いので 2pt、スポット評価は 1pt
-        entry_points = (
-            max(1, int(settings.SPOT_ITEM_EVAL_POINTS or 2))
-            if is_item_card and not requires_rating
-            else 1
+        # ポイントは「テーマ単位」：そのテーマで最初に決定した回答にテーマのポイントを付ける
+        theme_already_answered = any(
+            e.topic_code == theme.topic_code and e.entry_kind in ("SPOT_EVAL", "ITEM_EVAL")
+            for e in state.entries
         )
+        entry_points = 0 if theme_already_answered else int(theme.theme_points or 0)
         entry = SpotEvaluatedEntry(
             entry_id=f"ENT-{uuid.uuid4().hex[:10].upper()}",
             topic_code=theme.topic_code,
@@ -1341,15 +1459,21 @@ class SpotEvalService:
 
         # AIの追い質問は、このテーマのカードをすべて評価し終えてから1問だけ出す（2026-12-15方針）。
         # まだ未評価のカードが残っている間は出さない。上限60ptまで課金保護。
-        total_pts_now = sum(int(e.points_awarded or 1) for e in state.entries)
         open_cards_left = [
             c for c in state.draft_cards
             if c.topic_code == theme.topic_code and not c.saved_entry_id
         ]
         target = self._pick_followup_target(state, theme.topic_code) if not open_cards_left else None
-        if theme.topic_code != "NEWCOMER_ADVICE" and total_pts_now < 60 and target is not None:
+        # 追い質問は重点テーマ（学校・子育て・安心な道・住んだ理由）か、☔の回答があるときだけ
+        wants_followup = target is not None and (
+            theme.topic_code in FOLLOWUP_TOPICS or target.rating == "RAINY"
+        )
+        too_many = sum(1 for e in state.entries if e.entry_kind == "FOLLOWUP_ANSWER") >= 12
+        if theme.topic_code != "NEWCOMER_ADVICE" and wants_followup and not too_many:
             same_topic = [e for e in state.entries if e.topic_code == theme.topic_code]
-            empathy, followup_q = await self._generate_ai_followup(profile, theme, target, same_topic)
+            empathy, followup_q = await self._generate_ai_followup(
+                profile, theme, target, same_topic, all_entries=list(state.entries)
+            )
             state.pending_followup = SpotPendingFollowup(
                 followup_id=f"FUP-{uuid.uuid4().hex[:10].upper()}",
                 parent_entry_id=target.entry_id,
@@ -1360,14 +1484,18 @@ class SpotEvalService:
                 lng=target.lng,
                 empathy_text=empathy,
                 question_text=followup_q,
-                point_value=1,
+                point_value=0,
                 created_at=now_iso,
             )
             ai_msg = f"{empathy}\n{followup_q}"
         else:
             if not open_cards_left:
                 state.pending_followup = None
-            ai_msg = f"「{clean_name}」のご回答ありがとうございます！（+{entry_points}ポイント獲得！）"
+            ai_msg = (
+                f"「{clean_name}」のご回答ありがとうございます！（+{entry_points}ポイント獲得！）"
+                if entry_points
+                else f"「{clean_name}」のご回答ありがとうございます！"
+            )
 
         state.last_mascot_message = ai_msg
         wm.spot_survey_state = state
@@ -1438,7 +1566,7 @@ class SpotEvalService:
 
         if req.skip:
             state.pending_followup = None
-            state.last_mascot_message = "承知しました！ほかに思いつく場所があれば追加いただくか、次のテーマへ進んでくださいね。"
+            state.last_mascot_message = "承知しました！次の質問に進みますね。"
             self._persist_spot_state(session_id, srow, camp, profile, wm, state)
             return build_view_fn(session_id)
 
@@ -1487,18 +1615,14 @@ class SpotEvalService:
             question_text=pending.question_text,
             comment_text=clean_ans,
             input_modality=req.input_modality,
-            points_awarded=1,
+            points_awarded=0,
             parent_entry_id=pending.parent_entry_id,
             turn_id=ans_turn.turn_id,
             created_at=now_iso,
         )
         state.entries.append(fup_entry)
         state.pending_followup = None
-        new_pts = sum(int(e.points_awarded or 1) for e in state.entries)
-        ack_msg = (
-            f"詳しいお話をありがとうございます！追い質問ボーナス +1ポイント獲得です（現在 {new_pts} / {state.target_points} pt）✨ "
-            "同じテーマで他のスポットを追加するか、「次のテーマへ」で進んでくださいね。"
-        )
+        ack_msg = "詳しいお話をありがとうございます！次の質問に進みますね。"
         state.last_mascot_message = ack_msg
         wm.spot_survey_state = state
 
@@ -1566,13 +1690,13 @@ class SpotEvalService:
         if str(srow.get("state")) in _ENDED_STATES:
             return build_view_fn(session_id)
 
-        total_pts = sum(int(e.points_awarded or 1) for e in state.entries)
+        total_pts = compute_earned_points(state)
         is_sim = bool(srow.get("is_employee_simulation"))
         min_req = 1 if is_sim else state.min_complete_points
         if total_pts < min_req:
             raise InterviewAppError(
                 ErrorCode.VALIDATION_ERROR,
-                f"完了するにはあと {min_req - total_pts} ポイント必要です（現在 {total_pts} / {state.min_complete_points} ポイント）。スポット評価またはAI追い質問にお答えください。",
+                f"完了するにはあと {min_req - total_pts} ポイント必要です（現在 {total_pts} / {state.min_complete_points} ポイント）。まだ答えていない質問にお答えください。",
                 400,
             )
 
@@ -1589,7 +1713,7 @@ class SpotEvalService:
                         question_text="最後に言い残したことや感想があれば教えてください",
                         comment_text=scrub_note.strip(),
                         input_modality=InputModality.TEXT,
-                        points_awarded=1,
+                        points_awarded=0,
                         created_at=now_iso,
                     )
                 )
