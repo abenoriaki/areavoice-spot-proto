@@ -13,6 +13,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.config import settings
+from app.services.sakura_dictionary import effective_known_places
 from app.services.external_place_lookup import search_google_place_candidates
 from app.core.errors import ErrorCode, InterviewAppError
 from app.schemas.interview import (
@@ -677,6 +678,47 @@ _SITE_SUFFIX_RE = re.compile(
 )
 
 
+def _kata_to_hira(text: str) -> str:
+    return "".join(chr(ord(ch) - 0x60) if "ァ" <= ch <= "ヶ" else ch for ch in text or "")
+
+
+def _branch_words(mention: str, cands: List[DisambiguationCandidate]) -> str:
+    """「マルエツ梅屋敷店」「梅屋敷のマルエツ」から、チェーン名を除いた支店の手がかり（「梅屋敷」）を取り出す."""
+    flat = _kata_to_hira(re.sub(r"[\s　]+", "", mention or ""))
+    names = [_kata_to_hira(re.sub(r"[\s　]+", "", c.name)) for c in cands]
+    original = flat
+    # 候補の名前に共通する頭の部分＝チェーン名
+    prefix = names[0] if names else ""
+    for n in names[1:]:
+        while prefix and not n.startswith(prefix):
+            prefix = prefix[:-1]
+    for brand in [prefix, *[n.split(" ")[0] for n in names]]:
+        if brand and len(brand) >= 2 and brand in flat:
+            flat = flat.replace(brand, "")
+            break
+    flat = re.sub(r"^(の|にある|近くの)|(の|店|支店|駅前店|駅前)$", "", flat)
+    flat = re.sub(r"(の|店|支店)$", "", flat)
+    # チェーン名を取り除けなかった（「マイバス」のような略称だけ）ときは、支店の手がかりなし
+    return "" if flat == original else flat
+
+
+def _has_unmatched_branch_words(mention: str, cands: List[DisambiguationCandidate]) -> bool:
+    """支店の手がかりがあるのに、辞書の候補のどれにも当てはまらない（＝辞書にない支店）か."""
+    if not cands:
+        return False
+    words = _branch_words(mention, cands)
+    if len(words) < 2:
+        return False
+    # 住所メモ（「南蒲田1丁目」等）とは偶然一致しやすいので、店の名前だけで判定する
+    return not any(words in _kata_to_hira(re.sub(r"[\s　]+", "", c.name)) for c in cands)
+
+
+def _branch_overlap_score(mention: str, name: str, hint: str = "") -> int:
+    words = re.sub(r"[\s　]+", "", mention or "")
+    target = re.sub(r"[\s　]+", "", (name or "") + (hint or ""))
+    return sum(1 for i in range(len(words) - 1) if words[i : i + 2] in target)
+
+
 def _distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     r = 6371000.0
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -975,8 +1017,10 @@ class SpotEvalService:
             theme = state.themes[0]
         state.active_topic_code = theme.topic_code
 
+        # 地域辞書：内蔵の辞書＋さくら環境調査システムの最新施設（設定されている場合）
+        known_places = await asyncio.to_thread(effective_known_places, camp.area_brief.known_places)
         known_names: List[str] = []
-        for kp in camp.area_brief.known_places:
+        for kp in known_places:
             known_names.extend(n.strip() for n in [kp.name, kp.brand_group, *(kp.aliases or [])] if n and n.strip())
         mentions = split_raw_spot_mentions(cleaned_input, known_names)
         # 文章で書かれた場合（「駅前のマルエツによく行って、週末はオーケーに行きます」等）はAIで場所名を取り出す
@@ -1016,13 +1060,19 @@ class SpotEvalService:
 
         # 地域辞書と照合し、辞書にない場所は Google Places で候補を探す（APIキー設定時のみ）
         matches = [
-            (m, *_match_place_against_dictionary(m, camp.area_brief.known_places, theme.requires_map_pin))
+            (m, *_match_place_against_dictionary(m, known_places, theme.requires_map_pin))
             for m in mentions
             if m
         ]
         gmaps_key = (settings.GOOGLE_MAPS_API_KEY or "").strip()
         google_hits: Dict[str, List[Dict[str, Any]]] = {}
-        unknown = [m for m, st, _, _ in matches if st == "NEEDS_PIN"]
+        # 辞書にない場所に加えて、「マルエツ梅屋敷店」のようにチェーン名は辞書にあるが
+        # その支店が辞書にない場合も Google で探す
+        unknown = [
+            m
+            for m, st, _, cands in matches
+            if st == "NEEDS_PIN" or (st == "AMBIGUOUS" and _has_unmatched_branch_words(m, cands))
+        ]
         if gmaps_key and unknown:
             c_lat, c_lng = resolve_zone_map_center(profile, camp.area_brief)
             results = await asyncio.gather(
@@ -1036,6 +1086,25 @@ class SpotEvalService:
         new_cards: List[SpotDraftCard] = []
         for m, status, matched_place, cands in matches:
             g = _collapse_same_site(google_hits.get(m) or [])
+            if status == "AMBIGUOUS" and g:
+                # 辞書の候補（同じチェーンの別の店）と Google の候補をまとめ、入力に近い名前を先頭にする
+                dict_cands = list(cands or [])
+                g_cands = [
+                    DisambiguationCandidate(
+                        place_id=c["place_id"], name=c["name"], location_hint=c["address"], lat=c["lat"], lng=c["lng"]
+                    )
+                    for c in g
+                    if not any(
+                        dc.lat is not None
+                        and dc.lng is not None
+                        and _distance_m(dc.lat, dc.lng, c["lat"], c["lng"]) < 80
+                        for dc in dict_cands
+                    )
+                ]
+                merged = sorted(
+                    [*g_cands, *dict_cands], key=lambda c: -_branch_overlap_score(m, c.name, c.location_hint)
+                )
+                status, cands, g = "AMBIGUOUS", merged[:6], []
             g_single = g[0] if len(g) == 1 else None
             if len(g) > 1:
                 status = "AMBIGUOUS"

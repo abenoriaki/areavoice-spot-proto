@@ -12,3 +12,23 @@
   - 複数店舗まとめて音声／テキスト入力対応。辞書一致は自動赤ピン、チェーン店は候補選択、辞書外は `🚩場所未指定` フラグ＋地図タップ指定。
 - **スプレッドシート＆謝礼保管庫連携**:
   - Calibration Studio 標準28列＋`スポット評価`・`ポイント種別`（計30列）を完了時＆10分Cronで自動送信（`SHEETS_TARGET_TAB` で別タブ出力も可）。
+
+## さくら環境調査システム（CHOSA-APP）との連携（地域辞書）
+
+Ver.1（Areavoice-anti）と同じ「さくらブリッジ」（`sakura_bridge/areavoice_bridge.php`）から、
+環境調査で採用した周辺施設を読み取り、アプリ内蔵の地域辞書（61件）に足して使います。
+データベースには書き込まず、メモリ上に30分キャッシュします（さくらに繋がらないときは内蔵辞書だけで動きます）。
+
+Vercel の環境変数（値はコードに書かないこと）:
+
+| 変数 | 内容 |
+|---|---|
+| `SAKURA_BRIDGE_SOURCE_URL` | `https://<さくらのドメイン>/…/areavoice_bridge.php?action=export&project_id=<調査案件ID>` |
+| `SAKURA_BRIDGE_TOKEN` | ブリッジの `BRIDGE_SECRET_TOKEN` と同じ値（`X-Bridge-Token` ヘッダーで送信） |
+| `SAKURA_BRIDGE_BASIC_USER` / `SAKURA_BRIDGE_BASIC_PASS` | ベーシック認証がある場合のみ |
+| `SAKURA_DICTIONARY_TTL_SEC` | 取り直す間隔（秒、任意。既定1800） |
+
+確認: `GET /api/v2/qa/dictionary/{campaign_id}/sakura`（`X-QA-Admin-Token` 必須、`?refresh=true` で即時取得）
+
+辞書にない支店（例：チェーン名は辞書にあるが「マルエツ梅屋敷店」は無い）は、
+`GOOGLE_MAPS_API_KEY` が設定されていれば Google Places でも探し、辞書の候補と合わせて表示します。

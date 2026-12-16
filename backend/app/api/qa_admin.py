@@ -448,6 +448,37 @@ def get_campaign_area_dictionary(
     }
 
 
+@router.get("/dictionary/{campaign_id}/sakura")
+def get_sakura_dictionary_status(
+    campaign_id: str,
+    refresh: bool = False,
+    orch: InterviewOrchestrator = Depends(get_orchestrator),
+) -> Dict[str, Any]:
+    """さくら環境調査システムとの連携状況（取得件数・最終取得時刻・エラー）を確認する.
+
+    refresh=true で今すぐ取り直す。読み取りのみで、データベースには書き込まない。
+    """
+    from app.services import sakura_dictionary
+
+    camp = orch.repo.get_campaign(campaign_id)
+    if camp is None:
+        raise InterviewAppError(ErrorCode.CAMPAIGN_NOT_OPEN, "キャンペーンが見つかりません。", 404)
+    base = list(camp.area_brief.known_places)
+    merged = sakura_dictionary.effective_known_places(base, force_refresh=refresh)
+    base_ids = {p.place_id for p in base}
+    added = [p for p in merged if p.place_id not in base_ids]
+    return {
+        **sakura_dictionary.status_snapshot(),
+        "builtin_count": len(base),
+        "added_from_sakura_count": len(added),
+        "effective_count": len(merged),
+        "added_from_sakura": [
+            {"name": p.name, "brand_group": p.brand_group, "category": p.category, "lat": p.lat, "lng": p.lng}
+            for p in added[:300]
+        ],
+    }
+
+
 @router.put("/dictionary/{campaign_id}")
 def update_campaign_area_dictionary(
     campaign_id: str,
