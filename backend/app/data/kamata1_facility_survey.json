@@ -1,0 +1,1367 @@
+{
+ "source": "施設表_AREAVOICE_エレフロッグ_蒲田1丁目（環境調査・2026-12-16受領PDF）",
+ "geocoder": "国土地理院 住所検索API",
+ "count": 99,
+ "places": [
+  {
+   "place_id": "PLACE-KAMATA1-SVY-001",
+   "name": "大森警察署 大森西交番",
+   "brand_group": "",
+   "category": "公共施設・官公署",
+   "location_hint": "大森西7-6-13",
+   "aliases": [
+    "大森西交番",
+    "大森警察署大森西交番"
+   ],
+   "lat": 35.569199,
+   "lng": 139.723297,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "所在地: 東京都大田区大森西7-6-13（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-002",
+   "name": "東京消防庁 大森消防署 山谷出張所",
+   "brand_group": "",
+   "category": "公共施設・官公署",
+   "location_hint": "大森西5-14-5",
+   "aliases": [
+    "東京消防庁大森消防署山谷出張所"
+   ],
+   "lat": 35.569656,
+   "lng": 139.730133,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "所在地: 東京都大田区大森西5-14-5（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-003",
+   "name": "大田区役所",
+   "brand_group": "",
+   "category": "公共施設・官公署",
+   "location_hint": "蒲田5-13-14",
+   "aliases": [
+    "区役所",
+    "大田区役所本庁舎"
+   ],
+   "lat": 35.561337,
+   "lng": 139.716293,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "所在地: 東京都大田区蒲田5-13-14（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-004",
+   "name": "警視庁 蒲田警察署",
+   "brand_group": "",
+   "category": "公共施設・官公署",
+   "location_hint": "蒲田本町2-3-3",
+   "aliases": [
+    "蒲田警察署",
+    "蒲田署",
+    "警視庁蒲田警察署"
+   ],
+   "lat": 35.558304,
+   "lng": 139.720108,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "所在地: 東京都大田区蒲田本町2-3-3（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-005",
+   "name": "警視庁 大森警察署",
+   "brand_group": "",
+   "category": "公共施設・官公署",
+   "location_hint": "大森中1-1-16",
+   "aliases": [
+    "大森警察署",
+    "大森署",
+    "警視庁大森警察署"
+   ],
+   "lat": 35.572727,
+   "lng": 139.733505,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "所在地: 東京都大田区大森中1-1-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-006",
+   "name": "蒲田一郵便局",
+   "brand_group": "",
+   "category": "公共施設・郵便局",
+   "location_hint": "蒲田1-26-10",
+   "aliases": [
+    "蒲田一丁目郵便局"
+   ],
+   "lat": 35.565308,
+   "lng": 139.718536,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "所在地: 東京都大田区蒲田1-26-10（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-007",
+   "name": "ビギナーフィットネスFIRST 蒲田・梅屋敷店",
+   "brand_group": "",
+   "category": "スポーツ・レジャー",
+   "location_hint": "蒲田1-3-2",
+   "aliases": [
+    "ビギナーフィットネスFIRST蒲田・梅屋敷店"
+   ],
+   "lat": 35.56863,
+   "lng": 139.721619,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "フィットネス / 所在地: 東京都大田区蒲田1-3-2（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-008",
+   "name": "AZ パーソナルストレッチ&トレーニング",
+   "brand_group": "",
+   "category": "スポーツ・レジャー",
+   "location_hint": "蒲田1-10-11",
+   "aliases": [
+    "AZパーソナルストレッチ&トレーニング"
+   ],
+   "lat": 35.567741,
+   "lng": 139.719574,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "パーソナルトレーニング / 所在地: 東京都大田区蒲田1-10-11（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-009",
+   "name": "エニタイムフィットネス 梅屋敷店",
+   "brand_group": "エニタイムフィットネス",
+   "category": "スポーツ・レジャー",
+   "location_hint": "大森西6-11-17",
+   "aliases": [
+    "エニタイムフィットネス梅屋敷店",
+    "梅屋敷のエニタイムフィットネス",
+    "エニタイムフィットネス梅屋敷"
+   ],
+   "lat": 35.568192,
+   "lng": 139.724014,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "フィットネス / 所在地: 東京都大田区大森西6-11-17（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-010",
+   "name": "ファストジム24梅屋敷店",
+   "brand_group": "ファストジム24",
+   "category": "スポーツ・レジャー",
+   "location_hint": "大森西6-13-13",
+   "aliases": [
+    "梅屋敷のファストジム24",
+    "ファストジム24梅屋敷"
+   ],
+   "lat": 35.567696,
+   "lng": 139.726349,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "フィットネス / 所在地: 東京都大田区大森西6-13-13（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-011",
+   "name": "chocoZAP 蒲田一丁目",
+   "brand_group": "chocoZAP",
+   "category": "スポーツ・レジャー",
+   "location_hint": "蒲田1-18-8",
+   "aliases": [
+    "chocoZAP蒲田一丁目"
+   ],
+   "lat": 35.564922,
+   "lng": 139.721909,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "フィットネス / 所在地: 東京都大田区蒲田1-18-8（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-012",
+   "name": "REALWORKOUT 蒲田店",
+   "brand_group": "",
+   "category": "スポーツ・レジャー",
+   "location_hint": "蒲田1-23-12",
+   "aliases": [
+    "REALWORKOUT蒲田店"
+   ],
+   "lat": 35.564091,
+   "lng": 139.72049,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "パーソナルトレーニング / 所在地: 東京都大田区蒲田1-23-12（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-013",
+   "name": "ファディー梅屋敷",
+   "brand_group": "",
+   "category": "スポーツ・レジャー",
+   "location_hint": "大森西6-15-16",
+   "aliases": [],
+   "lat": 35.567413,
+   "lng": 139.727921,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "フィットネス / 所在地: 東京都大田区大森西6-15-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-014",
+   "name": "EBARA WAVE アリーナおおた（大田区総合体育館）",
+   "brand_group": "",
+   "category": "スポーツ・レジャー",
+   "location_hint": "東蒲田1-11-1",
+   "aliases": [
+    "大田区総合体育館",
+    "総合体育館",
+    "アリーナおおた",
+    "EBARAWAVEアリーナおおた（大田区総合体育館）"
+   ],
+   "lat": 35.564369,
+   "lng": 139.727203,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "体育館 / 所在地: 東京都大田区東蒲田1-11-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-015",
+   "name": "蒲田 イモンボウル",
+   "brand_group": "",
+   "category": "スポーツ・レジャー",
+   "location_hint": "西蒲田8-24-12",
+   "aliases": [
+    "イモンボウル",
+    "蒲田イモンボウル"
+   ],
+   "lat": 35.559849,
+   "lng": 139.714035,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "ボウリング / 所在地: 東京都大田区西蒲田8-24-12（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-016",
+   "name": "稲葉歯科医院",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "蒲田1-2-19",
+   "aliases": [],
+   "lat": 35.568413,
+   "lng": 139.720444,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "歯科 / 所在地: 東京都大田区蒲田1-2-19（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-017",
+   "name": "いくこ歯科医院",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "蒲田1-2-5",
+   "aliases": [],
+   "lat": 35.568901,
+   "lng": 139.720337,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "歯科 / 所在地: 東京都大田区蒲田1-2-5（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-018",
+   "name": "みどりの森クリニック",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "大森西7-7-16",
+   "aliases": [],
+   "lat": 35.568451,
+   "lng": 139.722733,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "内科、外科、総合診療 / 所在地: 東京都大田区大森西7-7-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-019",
+   "name": "かず歯科室",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "大森西7-7-16",
+   "aliases": [],
+   "lat": 35.568451,
+   "lng": 139.722733,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "歯科 / 所在地: 東京都大田区大森西7-7-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-020",
+   "name": "羽生医院",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "蒲田1-9-11",
+   "aliases": [],
+   "lat": 35.566448,
+   "lng": 139.720566,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "内科、小児科、放射線科 / 所在地: 東京都大田区蒲田1-9-11（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-021",
+   "name": "梅屋敷内科クリニック",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "大森西6-11-21",
+   "aliases": [],
+   "lat": 35.56834,
+   "lng": 139.723343,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "内科、呼吸器内科、循環器内科、消化器内科、アレルギー科 / 所在地: 東京都大田区大森西6-11-21（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-022",
+   "name": "東京リハビリ整形外科クリニックおおた",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "蒲田1-9-11",
+   "aliases": [],
+   "lat": 35.566448,
+   "lng": 139.720566,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "整形外科、リハビリテーション / 所在地: 東京都大田区蒲田1-9-11（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-023",
+   "name": "梅屋敷眼科クリニック",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "蒲田2-4-2",
+   "aliases": [],
+   "lat": 35.568027,
+   "lng": 139.724396,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "眼科 / 所在地: 東京都大田区蒲田2-4-2（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-024",
+   "name": "岡崎医院",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "西蒲田4-16-10",
+   "aliases": [],
+   "lat": 35.569134,
+   "lng": 139.717941,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "内科、リウマチ科、アレルギー科、リハビリテーション科 / 所在地: 東京都大田区西蒲田4-16-10（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-025",
+   "name": "東邦大学医療センター大森病院",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "大森西6-11-1",
+   "aliases": [
+    "東邦大学病院",
+    "東邦大病院",
+    "東邦医大"
+   ],
+   "lat": 35.569328,
+   "lng": 139.723694,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "総合、救急 / 所在地: 東京都大田区大森西6-11-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-026",
+   "name": "とくやすクリニック",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "大森西6-13-16",
+   "aliases": [],
+   "lat": 35.567802,
+   "lng": 139.725861,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "内科、消化器内科、胃腸内科、外科、皮膚科、肛門外科 / 所在地: 東京都大田区大森西6-13-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-027",
+   "name": "うめやしき整形外科",
+   "brand_group": "",
+   "category": "医療・クリニック",
+   "location_hint": "大森西6-13-16",
+   "aliases": [],
+   "lat": 35.567802,
+   "lng": 139.725861,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "整形外科、リウマチ科、外科、リハビリテーション科 / 所在地: 東京都大田区大森西6-13-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-028",
+   "name": "セブン-イレブン 大田区蒲田1丁目北店",
+   "brand_group": "セブン-イレブン",
+   "category": "コンビニ",
+   "location_hint": "蒲田1-3-27",
+   "aliases": [
+    "セブンイレブン蒲田1丁目北店",
+    "セブン蒲田1丁目北",
+    "セブン-イレブン大田区蒲田1丁目北店",
+    "大田区蒲田1丁目北のセブン-イレブン",
+    "セブン-イレブン大田区蒲田1丁目北"
+   ],
+   "lat": 35.568443,
+   "lng": 139.721298,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "コンビニ / 所在地: 東京都大田区蒲田1-3-27（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-029",
+   "name": "まいばすけっと 蒲田1丁目店",
+   "brand_group": "まいばすけっと",
+   "category": "スーパー",
+   "location_hint": "蒲田1-6-16",
+   "aliases": [
+    "まいばすけっと蒲田1丁目店",
+    "蒲田1丁目のまいばすけっと",
+    "まいばすけっと蒲田1丁目"
+   ],
+   "lat": 35.56683,
+   "lng": 139.720612,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "スーパー / 所在地: 東京都大田区蒲田1-6-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-030",
+   "name": "マルエツ 梅屋敷店",
+   "brand_group": "マルエツ",
+   "category": "スーパー",
+   "location_hint": "蒲田1-1-7",
+   "aliases": [
+    "マルエツ梅屋敷店",
+    "梅屋敷のマルエツ",
+    "マルエツ梅屋敷"
+   ],
+   "lat": 35.568573,
+   "lng": 139.719604,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "スーパー / 所在地: 東京都大田区蒲田1-1-7（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-031",
+   "name": "ツルハドラッグ 梅屋敷店",
+   "brand_group": "ツルハドラッグ",
+   "category": "ドラッグストア",
+   "location_hint": "大森西6-11-16",
+   "aliases": [
+    "ツルハドラッグ梅屋敷店",
+    "梅屋敷のツルハドラッグ",
+    "ツルハドラッグ梅屋敷"
+   ],
+   "lat": 35.568157,
+   "lng": 139.724182,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "ドラッグストア / 所在地: 東京都大田区大森西6-11-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-032",
+   "name": "ローソン 梅屋敷",
+   "brand_group": "ローソン",
+   "category": "コンビニ",
+   "location_hint": "蒲田2-4-5",
+   "aliases": [
+    "ローソン梅屋敷"
+   ],
+   "lat": 35.567924,
+   "lng": 139.724884,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "コンビニ / 所在地: 東京都大田区蒲田2-4-5（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-033",
+   "name": "ぷらもーる 梅屋敷商店街",
+   "brand_group": "",
+   "category": "商店街",
+   "location_hint": "大森西6-13-17",
+   "aliases": [
+    "ぷらもーる",
+    "梅屋敷商店街",
+    "ぷらもーる梅屋敷商店街"
+   ],
+   "lat": 35.567837,
+   "lng": 139.725708,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "商店街 / 所在地: 東京都大田区大森西6-13-17（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-034",
+   "name": "ジェーソン 大森店",
+   "brand_group": "ジェーソン",
+   "category": "ディスカウントスーパー",
+   "location_hint": "大森西4-17-16",
+   "aliases": [
+    "ジェーソン大森店",
+    "大森のジェーソン",
+    "ジェーソン大森"
+   ],
+   "lat": 35.570873,
+   "lng": 139.723862,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "ディスカウントスーパー / 所在地: 東京都大田区大森西4-17-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-035",
+   "name": "ローソンストア100 西蒲田四丁目店",
+   "brand_group": "ローソンストア100",
+   "category": "コンビニ",
+   "location_hint": "西蒲田4-14-4",
+   "aliases": [
+    "ローソンストア100西蒲田四丁目店",
+    "西蒲田四丁目のローソンストア100",
+    "ローソンストア100西蒲田四丁目"
+   ],
+   "lat": 35.56916,
+   "lng": 139.716293,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "コンビニ / 所在地: 東京都大田区西蒲田4-14-4（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-036",
+   "name": "蒲田東口商店街",
+   "brand_group": "",
+   "category": "商店街",
+   "location_hint": "蒲田5-23-5",
+   "aliases": [],
+   "lat": 35.562466,
+   "lng": 139.718872,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "商店街 / 所在地: 東京都大田区蒲田5-23-5（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-037",
+   "name": "蒲田東口一番街通り",
+   "brand_group": "",
+   "category": "商店街",
+   "location_hint": "蒲田5-18-1",
+   "aliases": [],
+   "lat": 35.562656,
+   "lng": 139.717789,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "商店街 / 所在地: 東京都大田区蒲田5-18-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-038",
+   "name": "京急蒲田商店街あすと",
+   "brand_group": "",
+   "category": "商店街",
+   "location_hint": "蒲田4-1-10",
+   "aliases": [
+    "あすと",
+    "あすと商店街"
+   ],
+   "lat": 35.561852,
+   "lng": 139.721268,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "商店街 / 所在地: 東京都大田区蒲田4-1-10（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-039",
+   "name": "グランデュオ蒲田",
+   "brand_group": "",
+   "category": "駅ビル",
+   "location_hint": "西蒲田7-68-1",
+   "aliases": [
+    "グランデュオ"
+   ],
+   "lat": 35.562431,
+   "lng": 139.715424,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "駅ビル / 所在地: 東京都大田区西蒲田7-68-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-040",
+   "name": "マチノマ大森",
+   "brand_group": "",
+   "category": "商業施設",
+   "location_hint": "大森西3-1-38",
+   "aliases": [
+    "マチノマ"
+   ],
+   "lat": 35.574562,
+   "lng": 139.725647,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "商業施設 / 所在地: 東京都大田区大森西3-1-38（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-041",
+   "name": "ドン・キホーテ 蒲田駅前店",
+   "brand_group": "ドン・キホーテ",
+   "category": "ディスカウントストア",
+   "location_hint": "西蒲田7-3-3",
+   "aliases": [
+    "ドン・キホーテ蒲田駅前店",
+    "蒲田のドン・キホーテ",
+    "ドン・キホーテ蒲田"
+   ],
+   "lat": 35.563351,
+   "lng": 139.715851,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "ディスカウントストア / 所在地: 東京都大田区西蒲田7-3-3（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-042",
+   "name": "東急プラザ蒲田",
+   "brand_group": "",
+   "category": "駅ビル",
+   "location_hint": "西蒲田7-69-1",
+   "aliases": [
+    "東急プラザ"
+   ],
+   "lat": 35.561737,
+   "lng": 139.714752,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "駅ビル / 所在地: 東京都大田区西蒲田7-69-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-043",
+   "name": "インドラ キッチン",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西7-7-27",
+   "aliases": [
+    "インドラキッチン"
+   ],
+   "lat": 35.569065,
+   "lng": 139.721481,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "インドカレー、インド料理 / 所在地: 東京都大田区大森西7-7-27（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-044",
+   "name": "海山",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西7-8-22",
+   "aliases": [],
+   "lat": 35.568993,
+   "lng": 139.720276,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "焼肉、ホルモン、韓国料理 / 所在地: 東京都大田区大森西7-8-22（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-045",
+   "name": "きりん珈琲",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西7-7-20",
+   "aliases": [],
+   "lat": 35.568588,
+   "lng": 139.722092,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "カフェ / 所在地: 東京都大田区大森西7-7-20（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-046",
+   "name": "とがし",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西7-7-17",
+   "aliases": [],
+   "lat": 35.568485,
+   "lng": 139.722565,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "居酒屋、おでん / 所在地: 東京都大田区大森西7-7-17（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-047",
+   "name": "ラーメン 大木戸",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西7-7-17",
+   "aliases": [
+    "ラーメン大木戸"
+   ],
+   "lat": 35.568485,
+   "lng": 139.722565,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "ラーメン / 所在地: 東京都大田区大森西7-7-17（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-048",
+   "name": "きむら亭",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西7-7-16",
+   "aliases": [],
+   "lat": 35.568451,
+   "lng": 139.722733,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "弁当 / 所在地: 東京都大田区大森西7-7-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-049",
+   "name": "JUICE",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西7-7-16",
+   "aliases": [],
+   "lat": 35.568451,
+   "lng": 139.722733,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "バル、バー、居酒屋 / 所在地: 東京都大田区大森西7-7-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-050",
+   "name": "ジョナサン 梅屋敷店",
+   "brand_group": "ジョナサン",
+   "category": "飲食店",
+   "location_hint": "蒲田1-3-12",
+   "aliases": [
+    "ジョナサン梅屋敷店",
+    "梅屋敷のジョナサン",
+    "ジョナサン梅屋敷"
+   ],
+   "lat": 35.568237,
+   "lng": 139.723099,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "ファミリーレストラン / 所在地: 東京都大田区蒲田1-3-12（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-051",
+   "name": "ブーランジェリーボヌール 梅屋敷店",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "蒲田2-1-1",
+   "aliases": [
+    "ブーランジェリーボヌール梅屋敷店"
+   ],
+   "lat": 35.568268,
+   "lng": 139.723282,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "ベーカリー / 所在地: 東京都大田区蒲田2-1-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-052",
+   "name": "ゆで太郎 東邦医大通り店",
+   "brand_group": "ゆで太郎",
+   "category": "飲食店",
+   "location_hint": "蒲田2-17-1",
+   "aliases": [
+    "ゆで太郎東邦医大通り店",
+    "東邦医大通りのゆで太郎",
+    "ゆで太郎東邦医大通り"
+   ],
+   "lat": 35.567284,
+   "lng": 139.722931,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "そば / 所在地: 東京都大田区蒲田2-17-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-053",
+   "name": "珈琲店 亜胡",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "蒲田2-1-4",
+   "aliases": [
+    "珈琲店亜胡"
+   ],
+   "lat": 35.568169,
+   "lng": 139.72377,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "カフェ / 所在地: 東京都大田区蒲田2-1-4（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-054",
+   "name": "ごはん処 わがん",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西7-6-14",
+   "aliases": [
+    "ごはん処わがん"
+   ],
+   "lat": 35.569061,
+   "lng": 139.723251,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "定食 / 所在地: 東京都大田区大森西7-6-14（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-055",
+   "name": "焼肉 礎",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西6-11-17",
+   "aliases": [
+    "焼肉礎"
+   ],
+   "lat": 35.568192,
+   "lng": 139.724014,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "焼肉 / 所在地: 東京都大田区大森西6-11-17（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-056",
+   "name": "はま寿司 蒲田東邦医大通り店",
+   "brand_group": "はま寿司",
+   "category": "飲食店",
+   "location_hint": "蒲田2-17-18",
+   "aliases": [
+    "はま寿司蒲田東邦医大通り店",
+    "蒲田東邦医大通りのはま寿司",
+    "はま寿司蒲田東邦医大通り"
+   ],
+   "lat": 35.566597,
+   "lng": 139.722641,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "回転ずし / 所在地: 東京都大田区蒲田2-17-18（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-057",
+   "name": "中華 大安",
+   "brand_group": "",
+   "category": "飲食店",
+   "location_hint": "大森西6-12-23",
+   "aliases": [
+    "中華大安"
+   ],
+   "lat": 35.568295,
+   "lng": 139.724518,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "中華料理 / 所在地: 東京都大田区大森西6-12-23（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-058",
+   "name": "「東邦大学」バス停（大森駅行き）",
+   "brand_group": "",
+   "category": "交通・バス停",
+   "location_hint": "大森西7-6-13",
+   "aliases": [
+    "東邦大学バス停"
+   ],
+   "lat": 35.569199,
+   "lng": 139.723297,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "バス停 / 所在地: 東京都大田区大森西7-6-13（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-059",
+   "name": "「東邦大学」バス停（蒲田行き）",
+   "brand_group": "",
+   "category": "交通・バス停",
+   "location_hint": "大森西6-10",
+   "aliases": [
+    "東邦大学バス停"
+   ],
+   "lat": 35.569469,
+   "lng": 139.724197,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "バス停 / 所在地: 東京都大田区大森西6-10（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-060",
+   "name": "本蒲田児童公園",
+   "brand_group": "",
+   "category": "公園・緑道",
+   "location_hint": "蒲田1-4-23",
+   "aliases": [],
+   "lat": 35.567738,
+   "lng": 139.721481,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "公園 / 所在地: 東京都大田区蒲田1-4-23（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-061",
+   "name": "蒲田一丁目公園",
+   "brand_group": "",
+   "category": "公園・緑道",
+   "location_hint": "蒲田1-7-2",
+   "aliases": [],
+   "lat": 35.567703,
+   "lng": 139.721329,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "公園 / 所在地: 東京都大田区蒲田1-7-2（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-062",
+   "name": "大森西七丁目公園",
+   "brand_group": "",
+   "category": "公園・緑道",
+   "location_hint": "大森西7-9-5",
+   "aliases": [],
+   "lat": 35.569767,
+   "lng": 139.719727,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "公園 / 所在地: 東京都大田区大森西7-9-5（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-063",
+   "name": "蒲田二丁目児童公園",
+   "brand_group": "",
+   "category": "公園・緑道",
+   "location_hint": "蒲田2-16-19",
+   "aliases": [],
+   "lat": 35.566628,
+   "lng": 139.723511,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "公園 / 所在地: 東京都大田区蒲田2-16-19（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-064",
+   "name": "呑川緑道",
+   "brand_group": "",
+   "category": "公園・緑道",
+   "location_hint": "大森南5-6",
+   "aliases": [
+    "呑川",
+    "呑川沿い"
+   ],
+   "lat": 35.561272,
+   "lng": 139.750793,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "緑道（目黒区境から河口まで） / 所在地: 東京都大田区大森南5-6（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-065",
+   "name": "鶴渡公園",
+   "brand_group": "",
+   "category": "公園・緑道",
+   "location_hint": "大森西6-12-1",
+   "aliases": [],
+   "lat": 35.569012,
+   "lng": 139.724869,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "公園 / 所在地: 東京都大田区大森西6-12-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-066",
+   "name": "邦西ふれあい児童公園",
+   "brand_group": "",
+   "category": "公園・緑道",
+   "location_hint": "大森西7-1-4",
+   "aliases": [],
+   "lat": 35.571251,
+   "lng": 139.720337,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "公園 / 所在地: 東京都大田区大森西7-1-4（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-067",
+   "name": "多摩川サイクリングロード",
+   "brand_group": "",
+   "category": "公園・緑道",
+   "location_hint": "西六郷2-10",
+   "aliases": [
+    "多摩川",
+    "多摩川の土手"
+   ],
+   "lat": 35.55164,
+   "lng": 139.705399,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "サイクリングロード / 所在地: 東京都大田区西六郷2-10（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-068",
+   "name": "アスク蒲田一丁目保育園",
+   "brand_group": "",
+   "category": "教育・保育園",
+   "location_hint": "蒲田1-2-13",
+   "aliases": [],
+   "lat": 35.568512,
+   "lng": 139.721222,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "保育園 / 所在地: 東京都大田区蒲田1-2-13（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-069",
+   "name": "本蒲田保育園",
+   "brand_group": "",
+   "category": "教育・保育園",
+   "location_hint": "蒲田1-4-23",
+   "aliases": [],
+   "lat": 35.567738,
+   "lng": 139.721481,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "保育園 / 所在地: 東京都大田区蒲田1-4-23（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-070",
+   "name": "大空と大地のなーさりぃ西蒲田四丁目園",
+   "brand_group": "",
+   "category": "教育・保育園",
+   "location_hint": "西蒲田4-1-3",
+   "aliases": [],
+   "lat": 35.569645,
+   "lng": 139.718643,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "保育園 / 所在地: 東京都大田区西蒲田4-1-3（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-071",
+   "name": "大田区立蒲田中学校",
+   "brand_group": "",
+   "category": "教育・中学校",
+   "location_hint": "蒲田1-12-5",
+   "aliases": [
+    "蒲田中学校",
+    "蒲田中"
+   ],
+   "lat": 35.566479,
+   "lng": 139.719208,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "中学校 / 所在地: 東京都大田区蒲田1-12-5（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-072",
+   "name": "東邦大学 大森キャンパス",
+   "brand_group": "",
+   "category": "教育・大学",
+   "location_hint": "大森西5-21-16",
+   "aliases": [
+    "東邦大学大森キャンパス"
+   ],
+   "lat": 35.570171,
+   "lng": 139.724884,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "大学 / 所在地: 東京都大田区大森西5-21-16（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-073",
+   "name": "大田区立蒲田小学校",
+   "brand_group": "",
+   "category": "教育・小学校",
+   "location_hint": "蒲田1-30-1",
+   "aliases": [
+    "蒲田小学校",
+    "蒲田小"
+   ],
+   "lat": 35.564198,
+   "lng": 139.719971,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "小学校 / 所在地: 東京都大田区蒲田1-30-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-074",
+   "name": "第一蒲田保育園",
+   "brand_group": "",
+   "category": "教育・保育園",
+   "location_hint": "蒲田1-20-6",
+   "aliases": [],
+   "lat": 35.56366,
+   "lng": 139.721313,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "保育園 / 所在地: 東京都大田区蒲田1-20-6（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-075",
+   "name": "光明幼稚園",
+   "brand_group": "",
+   "category": "教育・幼稚園",
+   "location_hint": "西蒲田4-29-17",
+   "aliases": [],
+   "lat": 35.568214,
+   "lng": 139.715363,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "幼稚園 / 所在地: 東京都大田区西蒲田4-29-17（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-076",
+   "name": "日本工学院専門学校 蒲田キャンパス",
+   "brand_group": "",
+   "category": "教育・専門学校",
+   "location_hint": "西蒲田5-23-22",
+   "aliases": [
+    "日本工学院専門学校蒲田キャンパス"
+   ],
+   "lat": 35.565346,
+   "lng": 139.71489,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "専門学校 / 所在地: 東京都大田区西蒲田5-23-22（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-077",
+   "name": "東京工科大学 蒲田キャンパス",
+   "brand_group": "",
+   "category": "教育・大学",
+   "location_hint": "西蒲田5-23-22",
+   "aliases": [
+    "東京工科大学蒲田キャンパス"
+   ],
+   "lat": 35.565346,
+   "lng": 139.71489,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "大学 / 所在地: 東京都大田区西蒲田5-23-22（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-078",
+   "name": "日新幼稚園",
+   "brand_group": "",
+   "category": "教育・幼稚園",
+   "location_hint": "大森西5-9-10",
+   "aliases": [],
+   "lat": 35.571663,
+   "lng": 139.729385,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "幼稚園 / 所在地: 東京都大田区大森西5-9-10（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-079",
+   "name": "パール幼稚園",
+   "brand_group": "",
+   "category": "教育・幼稚園",
+   "location_hint": "東蒲田2-21-15",
+   "aliases": [],
+   "lat": 35.561813,
+   "lng": 139.728302,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "幼稚園 / 所在地: 東京都大田区東蒲田2-21-15（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-080",
+   "name": "大森学園高等学校",
+   "brand_group": "",
+   "category": "教育・高校",
+   "location_hint": "大森西3-2-12",
+   "aliases": [],
+   "lat": 35.574886,
+   "lng": 139.729736,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "高校 / 所在地: 東京都大田区大森西3-2-12（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-081",
+   "name": "東邦大学医療センター大森病院 からだのとしょしつ",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "大森西6-11-1",
+   "aliases": [
+    "東邦大学医療センター大森病院からだのとしょしつ"
+   ],
+   "lat": 35.569328,
+   "lng": 139.723694,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "図書室 / 所在地: 東京都大田区大森西6-11-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-082",
+   "name": "梅屋敷コミュニティーセンター",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "大森西6-13-17",
+   "aliases": [
+    "梅屋敷コミュニティセンター"
+   ],
+   "lat": 35.567837,
+   "lng": 139.725708,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "コミュニティーセンター / 所在地: 東京都大田区大森西6-13-17（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-083",
+   "name": "富士文化センター（小林東雲 墨絵教室）",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "蒲田1-11-4",
+   "aliases": [
+    "富士文化センター（小林東雲墨絵教室）"
+   ],
+   "lat": 35.566616,
+   "lng": 139.718399,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "文化教室 / 所在地: 東京都大田区蒲田1-11-4（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-084",
+   "name": "蒲田神社",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "蒲田3-2-10",
+   "aliases": [],
+   "lat": 35.564579,
+   "lng": 139.723114,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "神社 / 所在地: 東京都大田区蒲田3-2-10（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-085",
+   "name": "大田区立大森西図書館",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "大森西5-2-13",
+   "aliases": [
+    "大森西図書館"
+   ],
+   "lat": 35.571716,
+   "lng": 139.725952,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "図書館 / 所在地: 東京都大田区大森西5-2-13（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-086",
+   "name": "山口体験美術館",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "中央8-28-12",
+   "aliases": [],
+   "lat": 35.573387,
+   "lng": 139.717911,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "美術館 / 所在地: 東京都大田区中央8-28-12（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-087",
+   "name": "大田区民ホール・アプリコ",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "蒲田5-37-3",
+   "aliases": [
+    "アプリコ"
+   ],
+   "lat": 35.560673,
+   "lng": 139.718063,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "ホール / 所在地: 東京都大田区蒲田5-37-3（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-088",
+   "name": "大田文化の森",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "中央2-10-1",
+   "aliases": [],
+   "lat": 35.579456,
+   "lng": 139.71991,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "文化施設 / 所在地: 東京都大田区中央2-10-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-089",
+   "name": "池上会館",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "池上1-32-8",
+   "aliases": [],
+   "lat": 35.576733,
+   "lng": 139.706238,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "会館 / 所在地: 東京都大田区池上1-32-8（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-090",
+   "name": "池上本門寺",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "池上1-1-1",
+   "aliases": [],
+   "lat": 35.578838,
+   "lng": 139.705231,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "寺院 / 所在地: 東京都大田区池上1-1-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-091",
+   "name": "池上梅園",
+   "brand_group": "",
+   "category": "文化・公共施設",
+   "location_hint": "池上2-2-13",
+   "aliases": [],
+   "lat": 35.581619,
+   "lng": 139.702621,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "庭園 / 所在地: 東京都大田区池上2-2-13（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-092",
+   "name": "芝信用金庫 梅屋敷支店",
+   "brand_group": "芝信用金庫",
+   "category": "金融機関",
+   "location_hint": "蒲田2-5-1",
+   "aliases": [
+    "芝信用金庫梅屋敷支店",
+    "梅屋敷の芝信用金庫",
+    "芝信用金庫梅屋敷"
+   ],
+   "lat": 35.567764,
+   "lng": 139.725632,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "信用金庫 / 所在地: 東京都大田区蒲田2-5-1（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-093",
+   "name": "共立信用組合 あやめ橋出張所",
+   "brand_group": "共立信用組合",
+   "category": "金融機関",
+   "location_hint": "蒲田1-18-6",
+   "aliases": [
+    "共立信用組合あやめ橋出張所"
+   ],
+   "lat": 35.565197,
+   "lng": 139.722,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "無人ATM / 所在地: 東京都大田区蒲田1-18-6（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-094",
+   "name": "城南信用金庫 蒲田支店",
+   "brand_group": "城南信用金庫",
+   "category": "金融機関",
+   "location_hint": "蒲田5-26-13",
+   "aliases": [
+    "城南信用金庫蒲田支店",
+    "蒲田の城南信用金庫",
+    "城南信用金庫蒲田"
+   ],
+   "lat": 35.562691,
+   "lng": 139.720596,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "信用金庫 / 所在地: 東京都大田区蒲田5-26-13（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-095",
+   "name": "さわやか信用金庫 梅屋敷出張所",
+   "brand_group": "さわやか信用金庫",
+   "category": "金融機関",
+   "location_hint": "大森西6-15-10",
+   "aliases": [
+    "さわやか信用金庫梅屋敷出張所"
+   ],
+   "lat": 35.567631,
+   "lng": 139.72876,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "無人ATM / 所在地: 東京都大田区大森西6-15-10（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-096",
+   "name": "みずほ銀行 蒲田支店",
+   "brand_group": "みずほ銀行",
+   "category": "金融機関",
+   "location_hint": "蒲田5-17-2",
+   "aliases": [
+    "みずほ銀行蒲田支店",
+    "蒲田のみずほ銀行",
+    "みずほ銀行蒲田"
+   ],
+   "lat": 35.562634,
+   "lng": 139.717545,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "銀行 / 所在地: 東京都大田区蒲田5-17-2（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-097",
+   "name": "三菱UFJ銀行 蒲田支店",
+   "brand_group": "三菱UFJ銀行",
+   "category": "金融機関",
+   "location_hint": "蒲田5-12-6",
+   "aliases": [
+    "三菱UFJ銀行蒲田支店",
+    "蒲田の三菱UFJ銀行",
+    "三菱UFJ銀行蒲田"
+   ],
+   "lat": 35.563049,
+   "lng": 139.716888,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "銀行 / 所在地: 東京都大田区蒲田5-12-6（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-098",
+   "name": "みずほ銀行 梅屋敷駅前出張所",
+   "brand_group": "みずほ銀行",
+   "category": "金融機関",
+   "location_hint": "大森中2-2-9",
+   "aliases": [
+    "みずほ銀行梅屋敷駅前出張所"
+   ],
+   "lat": 35.566986,
+   "lng": 139.729889,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "無人ATM / 所在地: 東京都大田区大森中2-2-9（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  },
+  {
+   "place_id": "PLACE-KAMATA1-SVY-099",
+   "name": "三井住友銀行 梅屋敷東通り出張所",
+   "brand_group": "三井住友銀行",
+   "category": "金融機関",
+   "location_hint": "大森中2-3-12",
+   "aliases": [
+    "三井住友銀行梅屋敷東通り出張所"
+   ],
+   "lat": 35.567215,
+   "lng": 139.730804,
+   "importance_level": "LEVEL_1",
+   "verified_fact_hint": "ATM / 所在地: 東京都大田区大森中2-3-12（環境調査 施設表『AREAVOICE（エレフロッグ）蒲田1丁目』より）"
+  }
+ ]
+}

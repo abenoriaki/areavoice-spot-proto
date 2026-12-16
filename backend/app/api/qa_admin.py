@@ -541,11 +541,11 @@ def import_campaign_area_dictionary_csv(
     first_cells = [c.strip().lower() for c in reader[0]]
     header_keywords = {
         "place_id": ("place_id", "id", "施設id", "店舗id"),
-        "name": ("name", "名称", "施設名", "店名", "店舗名", "スポット名"),
+        "name": ("name", "名称", "正式名称", "施設名", "店名", "店舗名", "スポット名"),
         "brand_group": ("brand_group", "brand", "ブランド", "ブランド名", "チェーン", "チェーン名"),
-        "category": ("category", "カテゴリ", "種別", "業種"),
-        "location_hint": ("location_hint", "hint", "場所ヒント", "エリア", "住所", "位置ヒント", "目印"),
-        "aliases": ("aliases", "alias", "通称", "別名", "表記ゆれ"),
+        "category": ("category", "カテゴリ", "種別", "業種", "place_type", "施設種別"),
+        "location_hint": ("location_hint", "hint", "場所ヒント", "エリア", "住所", "住所/範囲", "位置ヒント", "目印"),
+        "aliases": ("aliases", "alias", "alias_text", "通称", "別名", "表記ゆれ", "呼び方"),
         "lat": ("lat", "latitude", "緯度"),
         "lng": ("lng", "lon", "longitude", "経度"),
     }

@@ -78,9 +78,13 @@ def test_url_must_be_https_and_token_not_in_url(monkeypatch) -> None:
 def test_not_configured_uses_builtin_only() -> None:
     client, repo = _build_isolated_client()
     camp = repo.get_campaign("CAMP-KAMATA-SPOT-V1")
-    assert len(sakura_dictionary.effective_known_places(camp.area_brief.known_places)) == len(
-        camp.area_brief.known_places
+    # さくら未設定なら、内蔵の辞書＋環境調査の施設表だけ（さくらには取りにいかない）
+    eff = sakura_dictionary.effective_known_places(camp.area_brief.known_places)
+    expected = sakura_dictionary.merge_survey_places(
+        list(camp.area_brief.known_places), list(sakura_dictionary.survey_file_places())
     )
+    assert len(eff) == len(expected) > len(camp.area_brief.known_places)
+    assert sakura_dictionary._cache.last_attempt_at == 0
 
 
 def test_sakura_places_are_used_for_matching(monkeypatch) -> None:
@@ -100,12 +104,12 @@ def test_sakura_places_are_used_for_matching(monkeypatch) -> None:
 
 
 def test_unknown_branch_of_known_chain_asks_google(monkeypatch) -> None:
-    """辞書にない支店（さくら未設定）でも、Google の候補が辞書の別店舗より先に出る."""
+    """辞書にない支店でも、Google の候補が辞書の別店舗より先に出る."""
     calls = []
 
     async def fake_google(query, lat, lng, key, **kw):
         calls.append(query)
-        return [{"place_id": "G1", "name": "マルエツ 梅屋敷店", "address": "大田区蒲田1-1-7", "lat": 35.5668, "lng": 139.7262}]
+        return [{"place_id": "G1", "name": "マルエツ 大森西店", "address": "大田区大森西9-9-9", "lat": 35.5735, "lng": 139.7275}]
 
     monkeypatch.setattr(spot_eval_service, "search_google_place_candidates", fake_google)
     monkeypatch.setattr(spot_eval_service.settings, "GOOGLE_MAPS_API_KEY", "test-key")
@@ -115,12 +119,12 @@ def test_unknown_branch_of_known_chain_asks_google(monkeypatch) -> None:
     client.post(f"/api/v2/sessions/{sid}/profile", json={"age_band": "40S", "gender": "MALE", "household_type": "COUPLE"})
     view = client.post(
         f"/api/v2/sessions/{sid}/spot/parse",
-        json={"topic_code": "SHOPPING_EVERYDAY", "raw_input": "マルエツ梅屋敷店"},
+        json={"topic_code": "SHOPPING_EVERYDAY", "raw_input": "マルエツ大森西店"},
     ).json()
     card = [c for c in view["spot_survey"]["draft_cards"] if c["topic_code"] == "SHOPPING_EVERYDAY"][-1]
-    assert calls == ["マルエツ梅屋敷店"]
+    assert calls == ["マルエツ大森西店"]
     assert card["match_status"] == "AMBIGUOUS"
-    assert card["candidates"][0]["name"] == "マルエツ 梅屋敷店"
+    assert card["candidates"][0]["name"] == "マルエツ 大森西店"
     assert len(card["candidates"]) >= 2  # 辞書の別のマルエツも残る
 
     # チェーン名だけ（「マルエツ」）なら Google は呼ばない
@@ -130,3 +134,43 @@ def test_unknown_branch_of_known_chain_asks_google(monkeypatch) -> None:
         json={"topic_code": "SHOPPING_EVERYDAY", "raw_input": "マルエツ"},
     )
     assert calls == []
+
+
+def test_csv_import_accepts_data_master_headers() -> None:
+    """データマスター（06_PLACE_MASTER）と同じ見出しのCSVを、そのまま辞書に取り込める."""
+    client, repo = _build_isolated_client()
+    csv_text = (
+        "place_id,正式名称,place_type,住所/範囲,緯度,経度,通称\n"
+        "PLACE-MARUETSU-UMEYASHIKI,マルエツ 梅屋敷店,スーパー,大田区蒲田1-1-7,35.5668,139.7262,梅屋敷のマルエツ|マルエツ梅屋敷\n"
+    )
+    res = client.post(
+        "/api/v2/qa/dictionary/CAMP-KAMATA-SPOT-V1/import-csv",
+        json={"csv_text": csv_text, "mode": "merge"},
+    )
+    assert res.status_code == 200, res.json()
+    camp = repo.get_campaign("CAMP-KAMATA-SPOT-V1")
+    hit = next(p for p in camp.area_brief.known_places if p.place_id == "PLACE-MARUETSU-UMEYASHIKI")
+    assert hit.name == "マルエツ 梅屋敷店" and hit.lat == 35.5668 and "梅屋敷のマルエツ" in hit.aliases
+    assert hit.category == "スーパー" and hit.location_hint == "大田区蒲田1-1-7"
+
+
+def test_survey_facility_table_is_in_dictionary() -> None:
+    """環境調査の施設表（蒲田1丁目）の施設が辞書に入り、名前・呼び方で1件に決まる."""
+    from app.services import spot_eval_service as svc
+
+    _client, repo = _build_isolated_client()
+    camp = repo.get_campaign("CAMP-KAMATA-SPOT-V1")
+    eff = sakura_dictionary.effective_known_places(camp.area_brief.known_places)
+    assert len(sakura_dictionary.survey_file_places()) == 99
+    assert all(p.lat and p.lng for p in sakura_dictionary.survey_file_places())
+    for q, expect in [
+        ("マルエツ梅屋敷店", "マルエツ 梅屋敷店"),
+        ("梅屋敷のマルエツ", "マルエツ 梅屋敷店"),
+        ("まいばすけっと蒲田1丁目店", "まいばすけっと 蒲田1丁目店"),
+        ("蒲田小", "大田区立蒲田小学校"),
+        ("東邦大学病院", "東邦大学医療センター大森病院"),
+        ("グランデュオ", "グランデュオ蒲田"),
+        ("呑川", "呑川緑道"),
+    ]:
+        status, hit, _ = svc._match_place_against_dictionary(q, eff, True)
+        assert status == "MATCHED" and hit is not None and hit.name == expect, (q, status, hit)

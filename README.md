@@ -13,6 +13,12 @@
 - **スプレッドシート＆謝礼保管庫連携**:
   - Calibration Studio 標準28列＋`スポット評価`・`ポイント種別`（計30列）を完了時＆10分Cronで自動送信（`SHEETS_TARGET_TAB` で別タブ出力も可）。
 
+## 地域辞書：環境調査の施設表（蒲田1丁目）
+
+`backend/app/data/kamata1_facility_survey.json` に、環境調査の施設表『AREAVOICE（エレフロッグ）蒲田1丁目』の
+99施設（官公署・医療・買い物・グルメ・公園・教育・文化・金融など）を、住所から国土地理院の住所検索で求めた緯度経度つきで収録。
+内蔵の61件と自動で合わせて使う（同じ施設は施設表を優先）。電話番号は収録しない。
+
 ## さくら環境調査システム（CHOSA-APP）との連携（地域辞書）
 
 Ver.1（Areavoice-anti）と同じ「さくらブリッジ」（`sakura_bridge/areavoice_bridge.php`）から、

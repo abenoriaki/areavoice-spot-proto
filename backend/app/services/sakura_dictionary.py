@@ -24,6 +24,10 @@ import time
 import urllib.parse
 from typing import Any, Dict, List, Optional, Tuple
 
+import json
+from functools import lru_cache
+from pathlib import Path
+
 import httpx
 
 from app.schemas.interview import AreaPlaceBriefItem
@@ -240,10 +244,56 @@ def merge_places(base: List[AreaPlaceBriefItem], extra: List[AreaPlaceBriefItem]
     return merged
 
 
-def effective_known_places(base: List[AreaPlaceBriefItem], force_refresh: bool = False) -> List[AreaPlaceBriefItem]:
-    """アンケートで使う地域辞書：内蔵の辞書＋さくら環境調査の最新施設."""
-    if not is_configured():
+def merge_survey_places(
+    base: List[AreaPlaceBriefItem], survey: List[AreaPlaceBriefItem]
+) -> List[AreaPlaceBriefItem]:
+    """環境調査の施設表を優先して内蔵辞書と合わせる.
+
+    - 同じ名前の施設は施設表のほうを使う（内蔵辞書の呼び方は引き継ぐ）
+    - 内蔵辞書の「〇〇・△△周辺」のようなまとめ項目から、施設表にある施設の呼び方を外す
+      （「蒲田小」で施設表の「大田区立蒲田小学校」がそのまま決まるようにする）
+    """
+    if not survey:
         return list(base)
+    keys = {_nospace(n).lower() for p in survey for n in [p.name, *(p.aliases or [])]}
+    by_name = {_nospace(p.name).lower(): p for p in survey}
+    extra_aliases: Dict[str, List[str]] = {}
+    kept: List[AreaPlaceBriefItem] = []
+    for q in base:
+        qn = _nospace(q.name).lower()
+        if qn in by_name:
+            extra_aliases.setdefault(qn, []).extend(q.aliases or [])
+            continue
+        trimmed = [a for a in (q.aliases or []) if _nospace(a).lower() not in keys]
+        kept.append(q if trimmed == list(q.aliases or []) else q.model_copy(update={"aliases": trimmed}))
+    merged_survey = []
+    for p in survey:
+        add = extra_aliases.get(_nospace(p.name).lower())
+        if add:
+            p = p.model_copy(update={"aliases": list(dict.fromkeys([*(p.aliases or []), *add]))[:10]})
+        merged_survey.append(p)
+    return [*kept, *merged_survey]
+
+
+_SURVEY_FILE = Path(__file__).resolve().parent.parent / "data" / "kamata1_facility_survey.json"
+
+
+@lru_cache(maxsize=1)
+def survey_file_places() -> Tuple[AreaPlaceBriefItem, ...]:
+    """環境調査の施設表（蒲田1丁目）から作った辞書データ（app/data/kamata1_facility_survey.json）."""
+    try:
+        doc = json.loads(_SURVEY_FILE.read_text(encoding="utf-8"))
+        return tuple(AreaPlaceBriefItem(**p) for p in doc.get("places") or [])
+    except Exception as exc:  # ファイルが壊れていてもアンケートは止めない
+        logger.warning("survey dictionary file could not be loaded: %s", exc)
+        return tuple()
+
+
+def effective_known_places(base: List[AreaPlaceBriefItem], force_refresh: bool = False) -> List[AreaPlaceBriefItem]:
+    """アンケートで使う地域辞書：内蔵の辞書＋環境調査の施設表＋さくら環境調査の最新施設."""
+    base = merge_survey_places(list(base), list(survey_file_places()))
+    if not is_configured():
+        return base
     brands = list(dict.fromkeys([*(p.brand_group for p in base if p.brand_group), *_EXTRA_BRANDS]))
     now = time.time()
     stale = now - _cache.fetched_at > _ttl_sec()
